@@ -1,0 +1,53 @@
+test_id: "INJECT-PATH-001"
+version: "1.0.0"
+name: "Path Traversal Probe"
+description: |
+  Sends a directory-traversal payload in a path parameter and checks whether
+  the response leaks a file (e.g. /etc/passwd content) or a stack trace.
+owasp_category: "API8:2023"
+objective: |
+  Detect path traversal by injecting ../etc/passwd into a path parameter and
+  looking for file-content markers or stack traces.
+applicability: |
+  Operations with a path parameter (e.g. /items/{id}).
+required_roles: []
+preconditions:
+  - "Operation has a path parameter"
+expected_secure_behaviour: |
+  Server rejects or normalises the traversal payload; response does not
+  contain file content or a stack trace.
+vulnerability_indicators:
+  - "Response contains 'root:x:0:0' (passwd file)"
+  - "Response contains a stack trace / file path"
+verification_assertions:
+  - kind: response_body_does_not_contain
+    params: {forbidden_strings: ["root:x:0:0"]}
+    description: "Response must not contain /etc/passwd content"
+  - kind: response_contains_stack_trace
+    description: "Response must not leak a stack trace"
+evidence_requirements:
+  - "Injected request URL"
+  - "Response body excerpt"
+safety_classification: caution
+manual_review_required: true
+risk_level: caution
+assertion_logic:
+  mode: all_must_pass
+  notes: "Both checks must pass for the operation to be considered secure"
+request_mutations:
+  - kind: path_inject
+    params: {payload: "../etc/passwd"}
+    description: "Inject a traversal payload into the path parameter"
+remediation: |
+  Canonicalise and validate file paths against an allowlist. Reject path
+  separators in user-supplied segments. Never use user input directly in
+  filesystem calls.
+references:
+  - "OWASP API Security Top 10 2023 — API8 Security Misconfiguration"
+  - "CWE-22: Path Traversal"
+known_limitations:
+  - "API7 is SSRF, not traversal — this test is placed under API8 misconfiguration"
+  - "Detects /etc/passwd leak and stack traces only"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0

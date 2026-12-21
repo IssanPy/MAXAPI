@@ -1,0 +1,59 @@
+test_id: FLOW-001
+version: 1.0.0
+name: Sensitive business-flow idempotency check
+description: |
+  Checks whether a payment/order/signup-style POST endpoint returns a
+  distinct error on a duplicate submission vs a fresh one. A missing
+  idempotency guard indicates API6:2023 Unrestricted Access to Sensitive
+  Business Flows.
+owasp_category: "API6:2023"
+objective: |
+  Detect endpoints that accept duplicate submissions of the same logical
+  business action.
+applicability: |
+  POST operations whose path contains payment, checkout, order, signup,
+  or register.
+required_roles: []
+preconditions:
+  - "Endpoint accepts an idempotency-key header or a request body with a stable identifier"
+expected_secure_behaviour: |
+  A duplicate request returns a 4xx (409 Conflict) or a de-duplicated response.
+vulnerability_indicators:
+  - "Two identical requests return two distinct success responses"
+verification_assertions:
+  - kind: status_code_not_in
+    params: {forbidden: [200, 201]}
+    description: "Duplicate request must not return 200/201"
+evidence_requirements:
+  - "Both requests + responses"
+  - "Response body comparison"
+safety_classification: caution
+manual_review_required: true
+risk_level: elevated
+assertion_logic:
+  mode: any_failure_flags
+remediation: |
+  Require an idempotency-key header on all state-changing business operations.
+  Store the key + result for a minimum TTL. Return the cached result on replay.
+references:
+  - "OWASP API Security Top 10 2023 — API6 Unrestricted Access to Sensitive Business Flows"
+known_limitations:
+  - "Requires an endpoint that accepts a stable identifier. Missing request data → INCONCLUSIVE"
+  - "Does not verify business outcome — only response code + idempotency semantics"
+execution_limitations:
+  max_requests_per_operation: 2
+  requires_auth_profiles: 1
+  requires_approval: true
+
+request_sequence:
+  # Phase 6: step 1 = fresh submission; step 2 = identical replay.
+  # Both steps set the same Idempotency-Key + same body -> the target
+  # should 409 on the replay if it enforces idempotency.
+  - - kind: header_override
+      params: {Idempotency-Key: "maxapi-fixed-key"}
+    - kind: body_field
+      params: {idem: "maxapi-fixed-key"}
+  - - kind: header_override
+      params: {Idempotency-Key: "maxapi-fixed-key"}
+    - kind: body_field
+      params: {idem: "maxapi-fixed-key"}

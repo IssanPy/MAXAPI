@@ -1,0 +1,45 @@
+test_id: "GRAPHQL-DEPTH-001"
+version: "1.0.0"
+name: "GraphQL query depth limit missing"
+description: |
+  Sends a fixed depth-10 nested query and checks whether the server enforces
+  a query-depth limit (a resource-consumption control for GraphQL).
+owasp_category: "API4:2023"
+objective: |
+  Detect GraphQL endpoints that accept arbitrarily deep nested queries.
+applicability: |
+  Operations whose path contains "graphql" (convention, not a protocol column).
+required_roles: []
+preconditions:
+  - "Endpoint is a GraphQL-over-HTTP endpoint (path contains 'graphql')"
+expected_secure_behaviour: |
+  Server rejects the deep query (400/422) or reports a depth limit in the body.
+vulnerability_indicators:
+  - "Server returns 200 with data for a depth-10 nested query"
+verification_assertions:
+  - kind: response_blocks_deep_query
+    description: "Server must block or report a limit on the deep query"
+evidence_requirements:
+  - "Deep-query request body"
+  - "Response status + body"
+safety_classification: caution
+manual_review_required: true
+risk_level: caution
+assertion_logic:
+  mode: any_failure_flags
+  notes: "A 200-with-data for a deep query is a finding -> POTENTIAL"
+request_mutations:
+  - kind: graphql_deep_query
+    description: "Send the fixed depth-10 nested query"
+remediation: |
+  Enforce a maximum query depth on the GraphQL server (e.g. graphql-depth-limit)
+  and a query-complexity budget. Reject over-limit queries with 400.
+references:
+  - "OWASP API Security Top 10 2023 — API4 Unrestricted Resource Consumption"
+  - "CWE-400: Uncontrolled Resource Consumption"
+known_limitations:
+  - "Fixed depth-10 synthetic query — not schema-aware (field 'a' may not exist)"
+  - "Assumes the GraphQL endpoint path contains 'graphql'"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0

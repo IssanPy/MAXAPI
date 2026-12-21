@@ -1,0 +1,8 @@
+{
+  "_format": "insomnia",
+  "resources": [
+    {"_type": "workspace", "_id": "wrk_1", "name": "My API"},
+    {"_type": "request", "_id": "req_1", "name": "List users", "method": "GET", "url": "https://api.example.com/users", "headers": [{"name": "Accept", "value": "application/json"}]},
+    {"_type": "request", "_id": "req_2", "name": "Create user", "method": "POST", "url": "https://api.example.com/users", "body": "{\"name\":\"Eve\"}"}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "info": {"name": "v20", "schema": "https://schema.getpostman.com/json/collection/v2.0.0/collection.json"},
+  "item": [
+    {"name": "Ping", "request": {"method": "get", "url": "https://api.example.com/ping"}}
+  ]
+}

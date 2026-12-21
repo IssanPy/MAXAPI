@@ -1,0 +1,48 @@
+test_id: "INJECT-XSS-001"
+version: "1.0.0"
+name: "Cross-Site Scripting Reflection Probe"
+description: |
+  Sends a script-tag payload to body parameters and checks whether the
+  response reflects it verbatim (unencoded).
+owasp_category: "API8:2023"
+objective: |
+  Detect unencoded reflection of a script payload in a response body.
+applicability: |
+  Operations with at least one body or query parameter.
+required_roles: []
+preconditions:
+  - "Operation accepts a body or query parameter"
+expected_secure_behaviour: |
+  Server encodes the payload (HTML-escapes < > &) or rejects it; never
+  reflects the raw <script> tag.
+vulnerability_indicators:
+  - "Response body contains the raw <script>alert(1)</script> payload"
+verification_assertions:
+  - kind: response_reflects_payload
+    params: {payload: "<script>alert(1)</script>"}
+    description: "Script payload must not be reflected verbatim"
+evidence_requirements:
+  - "Injected request body/URL"
+  - "Response body excerpt showing reflection"
+safety_classification: caution
+manual_review_required: true
+risk_level: caution
+assertion_logic:
+  mode: any_failure_flags
+  notes: "Verbatim reflection of a script tag is a finding"
+request_mutations:
+  - kind: body_inject
+    params: {field: "name", payload: "<script>alert(1)</script>"}
+    description: "Send a script payload in the body"
+remediation: |
+  HTML-escape all user input on output. Set Content-Type correctly and add
+  Content-Security-Policy. Validate input against an allowlist.
+references:
+  - "OWASP API Security Top 10 2023 — API8 Security Misconfiguration"
+  - "CWE-79: Cross-site Scripting"
+known_limitations:
+  - "Detects unencoded reflection only — encoded reflection passes (correct)"
+  - "Does not execute JavaScript; no browser/DOM verification"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0

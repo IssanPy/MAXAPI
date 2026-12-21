@@ -1,0 +1,47 @@
+test_id: "GRAPHQL-ALIAS-001"
+version: "1.0.0"
+name: "GraphQL alias overloading"
+description: |
+  Sends a fixed query with 50 aliases of __typename in one request and
+  checks whether the server rejects an oversized alias request (an
+  abuse / rate-limit-bypass control).
+owasp_category: "API4:2023"
+objective: |
+  Detect GraphQL endpoints that accept many aliases of the same field
+  in one request (alias-based brute-force / rate-limit bypass).
+applicability: |
+  Operations whose path contains "graphql" (convention, not a protocol column).
+required_roles: []
+preconditions:
+  - "Endpoint is a GraphQL-over-HTTP endpoint (path contains 'graphql')"
+expected_secure_behaviour: |
+  Server rejects the 50-alias request (400/413) or applies a limit.
+vulnerability_indicators:
+  - "Server accepts 50 aliases in one request with a 200 response"
+verification_assertions:
+  - kind: status_code_not_in
+    params: {forbidden: [200]}
+    description: "Server must reject the oversized alias request"
+evidence_requirements:
+  - "Alias-overload request body"
+  - "Response status code"
+safety_classification: caution
+manual_review_required: true
+risk_level: caution
+assertion_logic:
+  mode: any_failure_flags
+  notes: "A 200 response to the 50-alias request is a finding -> POTENTIAL"
+request_mutations:
+  - kind: graphql_alias_overload
+    description: "Send the fixed 50-alias probe"
+remediation: |
+  Enforce a maximum alias count / query complexity on the GraphQL server.
+  Rate-limit by query cost, not just by request count.
+references:
+  - "OWASP API Security Top 10 2023 — API4 Unrestricted Resource Consumption"
+known_limitations:
+  - "Fixed 50-alias probe — count not configurable per target"
+  - "Assumes the GraphQL endpoint path contains 'graphql'"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0

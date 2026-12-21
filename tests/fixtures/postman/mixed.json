@@ -1,0 +1,11 @@
+{
+  "info": {"name": "mixed", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "item": [
+    {"name": "A", "request": {"method": "GET", "url": "https://api.example.com/users"}},
+    {"name": "A duplicate", "request": {"method": "GET", "url": "https://api.example.com/users"}},
+    {"name": "Disabled", "request": {"method": "POST", "url": "https://api.example.com/x", "disabled": true}},
+    {"name": "No URL", "request": {"method": "GET"}},
+    {"name": "Bad method", "request": {"method": "FETCH", "url": "https://api.example.com/y"}},
+    {"name": "GraphQL", "request": {"method": "POST", "url": "https://api.example.com/graphql", "body": {"mode": "graphql", "graphql": {"query": "{ __schema { types { name } } }"}}}}
+  ]
+}

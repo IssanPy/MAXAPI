@@ -1,0 +1,10 @@
+{
+  "id": "env-uat",
+  "name": "UAT",
+  "_postman_variable_scope": "environment",
+  "values": [
+    {"key": "base_url", "value": "https://uat.example.com", "enabled": true, "type": "default"},
+    {"key": "api_key", "value": "sk_live_SUPERSECRET", "enabled": true, "type": "secret"},
+    {"key": "timeout", "value": "30", "enabled": true, "type": "default"}
+  ]
+}

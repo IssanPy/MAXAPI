@@ -1,0 +1,55 @@
+test_id: MISCONF-HEADERS-001
+version: 1.0.0
+name: Missing security headers
+description: |
+  Checks that responses include expected security headers (Strict-Transport-Security,
+  X-Content-Type-Options, X-Frame-Options, Content-Security-Policy for HTML endpoints).
+owasp_category: "API8:2023"
+objective: |
+  Detect missing or misconfigured security headers that weaken transport
+  and content protection.
+applicability: |
+  Applicable to all operations.
+required_roles: []
+preconditions:
+  - A single baseline authenticated or unauthenticated request to the operation
+expected_secure_behaviour: |
+  Responses should include:
+  - Strict-Transport-Security (for HTTPS endpoints)
+  - X-Content-Type-Options: nosniff
+  - X-Frame-Options: DENY or SAMEORIGIN (for HTML endpoints)
+vulnerability_indicators:
+  - "Strict-Transport-Security header absent on HTTPS endpoint"
+  - "X-Content-Type-Options header absent"
+verification_assertions:
+  - kind: header_present
+    params: {headers: ["Strict-Transport-Security"]}
+    description: "HSTS must be present on HTTPS"
+  - kind: header_present
+    params: {headers: ["X-Content-Type-Options"]}
+    description: "nosniff required"
+evidence_requirements:
+  - Response headers recorded
+  - TLS scheme confirmed
+safety_classification: safe
+manual_review_required: false
+known_limitations:
+  - "HSTS is only meaningful on HTTPS; HTTP-only endpoints will fail this test legitimately"
+  - "X-Frame-Options only relevant for browser-rendered content"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0
+
+risk_level: safe
+assertion_logic:
+  mode: any_failure_flags
+  notes: "Each missing security header is independently a finding"
+remediation: |
+  Add the missing security headers to all responses:
+  - Strict-Transport-Security: max-age=31536000; includeSubDomains
+  - X-Content-Type-Options: nosniff
+  - X-Frame-Options: DENY
+  - Content-Security-Policy (for HTML responses)
+references:
+  - "OWASP API Security Top 10 2023 — API8 Security Misconfiguration"
+  - "OWASP Secure Headers Project"

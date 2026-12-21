@@ -1,0 +1,32 @@
+{
+  "openapi": "3.0.0",
+  "info": {"title": "With Refs", "version": "1.0.0"},
+  "paths": {
+    "/things/{thingId}": {
+      "parameters": [
+        {"$ref": "#/components/parameters/ThingIdParam"}
+      ],
+      "get": {
+        "operationId": "getThing",
+        "parameters": [
+          {"$ref": "#/components/parameters/IncludeParam"}
+        ]
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "ThingIdParam": {
+        "name": "thingId",
+        "in": "path",
+        "required": true,
+        "schema": {"type": "string"}
+      },
+      "IncludeParam": {
+        "name": "include",
+        "in": "query",
+        "schema": {"type": "string", "example": "details"}
+      }
+    }
+  }
+}

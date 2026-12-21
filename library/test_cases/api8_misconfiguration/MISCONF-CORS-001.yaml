@@ -1,0 +1,51 @@
+test_id: MISCONF-CORS-001
+version: 1.0.0
+name: Wildcard CORS with credentials allowed
+description: |
+  Detects Access-Control-Allow-Origin: * combined with Access-Control-Allow-Credentials: true
+  (a browser-blocking combination that indicates misconfiguration).
+owasp_category: "API8:2023"
+objective: |
+  Detect permissive CORS configuration that may allow cross-origin data exfiltration.
+applicability: |
+  Applicable to operations that respond to CORS preflight (OPTIONS) or include
+  Access-Control-Allow-Origin headers in normal responses.
+required_roles: []
+preconditions:
+  - A baseline request that triggers CORS preflight or reveals ACAO headers
+expected_secure_behaviour: |
+  ACAO must be a specific origin (not *) when ACAC is true. ACAO=* with ACAC=true
+  is a misconfiguration.
+vulnerability_indicators:
+  - "Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true"
+  - "ACAO reflects arbitrary Origin header with ACAC=true"
+verification_assertions:
+  - kind: header_combination_not
+    params: {forbidden_combos: [{Access-Control-Allow-Origin: "*", Access-Control-Allow-Credentials: "true"}]}
+    description: "Wildcard + credentials must not co-occur"
+evidence_requirements:
+  - Response headers showing ACAO + ACAC
+  - Request Origin header recorded
+safety_classification: safe
+manual_review_required: true
+known_limitations:
+  - "Absence of ACAO headers is common for non-browser APIs — not a finding"
+  - "Reflected origins may be intentional in trusted CORS setups"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0
+
+risk_level: safe
+request_mutations:
+  - kind: http_method
+    params: {value: "OPTIONS"}
+    description: "CORS preflight is an OPTIONS request"
+assertion_logic:
+  mode: any_failure_flags
+  notes: "Wildcard + credentials combination = a finding"
+remediation: |
+  Do not combine Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true.
+  When credentials are allowed, echo only known origins from an allowlist.
+references:
+  - "OWASP API Security Top 10 2023 — API8 Security Misconfiguration"
+  - "MDN CORS documentation"

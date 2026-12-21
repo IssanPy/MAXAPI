@@ -1,0 +1,6 @@
+# Endpoint inventory
+GET /health
+POST /users
+/admin/stats
+
+# trailing comment

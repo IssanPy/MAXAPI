@@ -1,0 +1,6 @@
+{
+  "info": {"name": "minimal", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "item": [
+    {"name": "Get users", "request": {"method": "GET", "url": "https://api.example.com/users"}}
+  ]
+}

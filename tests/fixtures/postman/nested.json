@@ -1,0 +1,18 @@
+{
+  "info": {"name": "nested", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "item": [
+    {
+      "name": "Admin",
+      "item": [
+        {"name": "Get user", "request": {"method": "GET", "url": {"raw": "https://api.example.com/users/:id"}}},
+        {
+          "name": "Billing",
+          "item": [
+            {"name": "List invoices", "request": {"method": "GET", "url": "https://api.example.com/invoices"}}
+          ]
+        }
+      ]
+    },
+    {"name": "Health", "request": {"method": "GET", "url": "https://api.example.com/health"}}
+  ]
+}

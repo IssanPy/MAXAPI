@@ -1,0 +1,4 @@
+method,path,host,name
+GET,/users,api.example.com,List users
+POST,/users,api.example.com,Create user
+GET,/users/{id},api.example.com,Get user

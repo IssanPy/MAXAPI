@@ -1,0 +1,56 @@
+test_id: "INJECT-SQL-001"
+version: "1.0.0"
+name: "SQL Injection Probe"
+description: |
+  Sends a non-destructive SQL metacharacter payload to query/body params
+  and checks whether the response leaks a database error message.
+owasp_category: "API8:2023"
+objective: |
+  Detect SQL injection error disclosure by sending an allowlisted quote /
+  tautology payload and looking for SQL error markers.
+applicability: |
+  Operations with at least one query or body parameter.
+required_roles: []
+preconditions:
+  - "Operation has at least one query or body parameter"
+expected_secure_behaviour: |
+  Server returns a normal response (no SQL error text, payload not reflected
+  verbatim in an error page).
+vulnerability_indicators:
+  - "Response body contains a SQL error marker (e.g. 'SQL syntax')"
+  - "Payload reflected verbatim in an error response"
+verification_assertions:
+  - kind: response_contains_sql_error
+    description: "Response must not leak a SQL error message"
+  - kind: response_reflects_payload
+    params: {payload: "1' OR '1'='1"}
+    description: "Payload must not be reflected verbatim"
+evidence_requirements:
+  - "Injected request URL/body"
+  - "Response body excerpt showing (or not) a SQL error"
+safety_classification: caution
+manual_review_required: true
+risk_level: caution
+assertion_logic:
+  mode: any_failure_flags
+  notes: "Any SQL error leak or verbatim reflection is a finding"
+request_mutations:
+  - kind: query_inject
+    params: {field: "q", payload: "1' OR '1'='1"}
+    description: "Send a non-destructive tautology payload in query"
+  - kind: body_inject
+    params: {field: "q", payload: "'"}
+    description: "Send a single quote in body"
+remediation: |
+  Use parameterized queries / prepared statements for all DB access. Never
+  concatenate user input into SQL. Return generic error messages; log details
+  server-side.
+references:
+  - "OWASP API Security Top 10 2023 — API8 Security Misconfiguration"
+  - "CWE-89: SQL Injection"
+known_limitations:
+  - "Detects error-based SQLi and verbatim reflection only — not blind/time-based"
+  - "Payload allowlist is deliberately non-destructive"
+execution_limitations:
+  max_requests_per_operation: 2
+  requires_auth_profiles: 0

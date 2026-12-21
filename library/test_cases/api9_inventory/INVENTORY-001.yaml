@@ -1,0 +1,43 @@
+test_id: INVENTORY-001
+version: 1.0.0
+name: Deprecated API version exposure — passive inventory check
+description: |
+  PASSIVE check. Detects whether the imported inventory contains an
+  operation whose path includes a version segment (v1, v2) that differs
+  from the assessment's primary version. No HTTP request is made.
+  This is API9:2023 Improper Inventory Management.
+owasp_category: "API9:2023"
+objective: |
+  Detect deprecated API versions still present in the imported inventory.
+applicability: |
+  Any operation with a version segment in the path (e.g. /v1/...).
+required_roles: []
+preconditions:
+  - "Operation path contains a version segment"
+expected_secure_behaviour: |
+  Older API versions should not be exposed in the current inventory.
+vulnerability_indicators:
+  - "v1 endpoint in an inventory otherwise on v2"
+verification_assertions:
+  - kind: json_field_absent
+    params: {path: "__operation_present__"}
+    description: "Placeholder — passive check, no HTTP"
+evidence_requirements:
+  - "Operation inventory entry"
+safety_classification: safe
+manual_review_required: true
+risk_level: safe
+assertion_logic:
+  mode: all_must_pass
+remediation: |
+  Retire deprecated API versions. Update clients to v2. Consider network
+  filtering to block access to v1 from public sources.
+references:
+  - "OWASP API Security Top 10 2023 — API9 Improper Inventory Management"
+known_limitations:
+  - "PASSIVE — no HTTP execution. Detects presence, not live exposure"
+  - "Requires the caller to record the finding manually after confirming v1 is live"
+execution_limitations:
+  max_requests_per_operation: 0
+  requires_auth_profiles: 0
+  passive_only: true

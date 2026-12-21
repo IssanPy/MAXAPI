@@ -1,0 +1,11 @@
+{
+  "id": "env-mixed",
+  "name": "Mixed",
+  "_postman_variable_scope": "environment",
+  "values": [
+    {"key": "base_url", "value": "https://api.example.com", "enabled": true},
+    {"key": "disabled_var", "value": "whatever", "enabled": false},
+    {"value": "no_key", "enabled": true},
+    "not an object"
+  ]
+}

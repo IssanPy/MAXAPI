@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MAXAPI Report — {{ model.assessment_name }}</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #111; margin: 0;
+         padding: 24px; line-height: 1.5; }
+  h1, h2, h3 { color: #0b1220; }
+  h1 { font-size: 26pt; margin-bottom: 4px; }
+  h2 { font-size: 16pt; border-bottom: 2px solid #22d3ee; padding-bottom: 4px;
+       margin-top: 28px; }
+  h3 { font-size: 12pt; margin-top: 16px; }
+  .meta { color: #64748b; font-size: 0.9em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left;
+           vertical-align: top; font-size: 10pt; }
+  th { background: #f1f5f9; }
+  .severity-critical { color: #b91c1c; font-weight: 700; }
+  .severity-high { color: #dc2626; font-weight: 600; }
+  .severity-medium { color: #d97706; }
+  .severity-low { color: #2563eb; }
+  .severity-info { color: #64748b; }
+  .lifecycle-confirmed { color: #b91c1c; font-weight: 700; }
+  .lifecycle-potential { color: #d97706; }
+  .lifecycle-fixed { color: #059669; }
+  .callout { background: #fef3c7; border-left: 4px solid #d97706; padding: 10px 14px;
+             margin: 12px 0; }
+  .warn { background: #fee2e2; border-left: 4px solid #b91c1c; padding: 10px 14px;
+          margin: 12px 0; }
+  .small { font-size: 9pt; color: #64748b; }
+  pre { background: #f8fafc; padding: 10px; border: 1px solid #e2e8f0;
+        border-radius: 4px; overflow: auto; font-size: 9pt; }
+</style>
+</head>
+<body>
+
+<h1>MAXAPI Assessment Report</h1>
+<p class="meta">
+  <strong>{{ model.assessment_name }}</strong><br>
+  Assessment ID: <code>{{ model.assessment_id }}</code><br>
+  Profile: {{ model.profile }} · Status: {{ model.status }}<br>
+  Created: {{ model.created_at }} · Generated: {{ model.generated_at }}<br>
+  Tool: MAXAPI v{{ model.maxapi_version }}
+</p>
+
+{% if model.description %}
+<p>{{ model.description }}</p>
+{% endif %}
+
+<h2>1. Executive Summary</h2>
+<p>
+  <strong>{{ model.operation_count }}</strong> operations inventoried from
+  <strong>{{ model.source_item_count }}</strong> source items.
+  <strong>{{ model.finding_count }}</strong> findings total:
+  <strong class="lifecycle-confirmed">{{ model.findings_confirmed|length }}</strong> confirmed,
+  <strong class="lifecycle-potential">{{ model.findings_potential|length }}</strong> potential,
+  <strong class="lifecycle-fixed">{{ model.findings_fixed|length }}</strong> fixed.
+</p>
+
+<div class="callout">
+  <strong>Honesty note:</strong> MAXAPI never auto-confirms vulnerabilities.
+  Findings marked <em>CONFIRMED</em> come from human review;
+  <em>POTENTIAL</em> findings come from automated verification and require
+  human validation before being treated as confirmed vulnerabilities.
+</div>
+
+<h2>2. Confirmed Findings (Human-Reviewed)</h2>
+{% if model.findings_confirmed %}
+<table>
+  <thead>
+    <tr><th>ID</th><th>Severity</th><th>OWASP</th><th>Title</th><th>Identity</th><th>Role</th></tr>
+  </thead>
+  <tbody>
+  {% for f in model.findings_confirmed %}
+    <tr>
+      <td>{{ f.id[:8] }}</td>
+      <td class="severity-{{ f.severity|lower }}">{{ f.severity }}</td>
+      <td>{{ f.owasp_category or '' }}</td>
+      <td>{{ f.title }}</td>
+      <td>{{ f.tested_identity or '' }}</td>
+      <td>{{ f.business_role or '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="meta">No confirmed findings.</p>
+{% endif %}
+
+<h2>3. Potential Findings (Automated Verification — Pending Human Review)</h2>
+{% if model.findings_potential %}
+<table>
+  <thead>
+    <tr><th>ID</th><th>Severity</th><th>OWASP</th><th>Title</th><th>Test</th><th>Evidence</th></tr>
+  </thead>
+  <tbody>
+  {% for f in model.findings_potential %}
+    <tr>
+      <td>{{ f.id[:8] }}</td>
+      <td class="severity-{{ f.severity|lower }}">{{ f.severity }}</td>
+      <td>{{ f.owasp_category or '' }}</td>
+      <td>{{ f.title }}</td>
+      <td>{{ f.test_id or '' }}</td>
+      <td>{{ f.evidence_ids|length }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="meta">No potential findings.</p>
+{% endif %}
+
+{% if model.findings_fixed %}
+<h2>4. Fixed Findings</h2>
+<table>
+  <thead><tr><th>ID</th><th>OWASP</th><th>Title</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for f in model.findings_fixed %}
+    <tr>
+      <td>{{ f.id[:8] }}</td>
+      <td>{{ f.owasp_category or '' }}</td>
+      <td>{{ f.title }}</td>
+      <td class="small">{{ f.disposition_reason or '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>5. Coverage — Inventory Reconciliation</h2>
+<table>
+  <thead><tr><th>Disposition</th><th>Count</th></tr></thead>
+  <tbody>
+    <tr><td>Normalized</td><td>{{ model.inventory_coverage.normalized }}</td></tr>
+    <tr><td>Duplicate</td><td>{{ model.inventory_coverage.duplicate }}</td></tr>
+    <tr><td>Excluded</td><td>{{ model.inventory_coverage.excluded }}</td></tr>
+    <tr><td>Unsupported</td><td>{{ model.inventory_coverage.unsupported }}</td></tr>
+    <tr><td>Invalid</td><td>{{ model.inventory_coverage.invalid }}</td></tr>
+    <tr><th>Total source items</th><th>{{ model.inventory_coverage.total_source_items }}</th></tr>
+  </tbody>
+</table>
+<p class="small">Reconciliation: {{ model.inventory_coverage.reconciliation_percent }}%
+  ({{ "complete" if model.inventory_coverage.fully_reconciled else "incomplete" }})</p>
+
+<h2>6. Coverage — Execution</h2>
+<table>
+  <thead><tr><th>Outcome</th><th>Count</th></tr></thead>
+  <tbody>
+    <tr><td>Passed</td><td>{{ model.execution_coverage.passed }}</td></tr>
+    <tr><td>Potential</td><td>{{ model.execution_coverage.potential }}</td></tr>
+    <tr><td>Inconclusive</td><td>{{ model.execution_coverage.inconclusive }}</td></tr>
+    <tr><td>Blocked</td><td>{{ model.execution_coverage.blocked }}</td></tr>
+    <tr><td>Error</td><td>{{ model.execution_coverage.error }}</td></tr>
+    <tr><td>Skipped</td><td>{{ model.execution_coverage.skipped }}</td></tr>
+    <tr><th>Total executions</th><th>{{ model.execution_coverage.total }}</th></tr>
+  </tbody>
+</table>
+
+<h2>7. Per-Operation Coverage</h2>
+{% if model.operation_details %}
+<table>
+  <thead>
+    <tr><th>Method</th><th>Path</th><th>Executed</th><th>Passed</th><th>Potential</th><th>Inconclusive</th><th>Blocked</th><th>Error</th></tr>
+  </thead>
+  <tbody>
+  {% for d in model.operation_details %}
+    <tr>
+      <td>{{ d.method }}</td>
+      <td><code>{{ d.path }}</code></td>
+      <td>{{ d.executed }}</td>
+      <td>{{ d.passed }}</td>
+      <td>{{ d.potential }}</td>
+      <td>{{ d.inconclusive }}</td>
+      <td>{{ d.blocked }}</td>
+      <td>{{ d.error }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="meta">No operations in this assessment.</p>
+{% endif %}
+
+<h2>8. Authentication Profiles (References Only — Never Values)</h2>
+{% if model.auth_profiles %}
+<table>
+  <thead><tr><th>Profile Ref</th><th>Auth Type</th><th>Business Role</th><th>Secret Ref Present</th></tr></thead>
+  <tbody>
+  {% for p in model.auth_profiles %}
+    <tr>
+      <td>{{ p.profile_ref }}</td>
+      <td>{{ p.auth_type }}</td>
+      <td>{{ p.business_role or '' }}</td>
+      <td>{{ "yes" if p.secret_ref_present else "no" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="meta">No authentication profiles configured.</p>
+{% endif %}
+
+<h2>9. Manual Testing Requirements</h2>
+<p>MAXAPI v{{ model.maxapi_version }} ships deterministic tests for all 10
+OWASP API Security Top 10:2023 categories. Additional manual testing beyond the
+OWASP Top 10 is still recommended.</p>
+<table>
+  <thead><tr><th>Category</th><th>Name</th><th>Status</th><th>Recommendation</th></tr></thead>
+  <tbody>
+  {% for s in model.manual_test_plan_sections %}
+    <tr>
+      <td>{{ s.category }}</td>
+      <td>{{ s.name }}</td>
+      <td class="severity-medium">{{ s.status }}</td>
+      <td>{{ s.recommendation }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>10. Limitations</h2>
+<ul>
+{% for lim in model.limitations %}
+  <li>{{ lim }}</li>
+{% endfor %}
+</ul>
+
+<p class="small" style="margin-top: 32px; border-top: 1px solid #cbd5e1; padding-top: 10px;">
+  Generated by MAXAPI v{{ model.maxapi_version }} · {{ model.generated_at }}<br>
+  This report reflects persisted assessment data as of generation time.
+  Re-generate after re-imports or new test runs.
+</p>
+
+
+<h2>11. Coverage Intelligence</h2>
+{% if model.coverage_score %}
+<p>Coverage score: <strong>{{ "%.2f"|format(model.coverage_score.score * 100) }}%</strong>
+  ({{ model.coverage_score.executed }} executed / {{ model.coverage_score.applicable }} applicable;
+  planned {{ model.coverage_score.planned }}, unplanned {{ model.coverage_score.unplanned }},
+  not-applicable {{ model.coverage_score.not_applicable }})</p>
+{% if model.coverage_score.capped %}
+<p class="small">Score is CAPPED below 100% because {{ model.coverage_score.unplanned }}
+  applicable test(s) were unplanned.</p>
+{% endif %}
+{% else %}
+<p class="meta">Coverage score unavailable (no TestPlan supplied to the report loader).</p>
+{% endif %}
+<p class="small"><em>Endpoint coverage does not equal vulnerability coverage.</em></p>
+{% if model.coverage_gaps %}
+  {% if model.coverage_gaps.unplanned_reasons %}
+  <p>Unplanned reason breakdown:</p>
+  <ul>
+    {% for k, v in model.coverage_gaps.unplanned_reasons.items() %}
+    <li><code>{{ k }}</code>: {{ v }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if model.coverage_gaps.operations_with_zero_planned %}
+  <p>Operations with zero planned tests: {{ model.coverage_gaps.operations_with_zero_planned|length }}</p>
+  {% endif %}
+  {% if model.coverage_gaps.uncovered_owasp_categories %}
+  <p>OWASP categories with no planned test:
+    {{ model.coverage_gaps.uncovered_owasp_categories|join(", ") }}</p>
+  {% endif %}
+{% endif %}
+{% if model.coverage_recommendations %}
+<p>Top recommendations:</p>
+<ol>
+  {% for r in model.coverage_recommendations[:3] %}
+  <li>[{{ r.severity }}] {{ r.action }} (unblocks {{ r.unblocks_count }})</li>
+  {% endfor %}
+</ol>
+{% endif %}
+
+</body>
+</html>
