@@ -121,6 +121,19 @@ _PRO_TIPS = [
 ]
 
 
+
+
+def _enable_readline() -> None:
+    """Enable readline history so ↑/↓ recall previous prompt inputs."""
+    try:
+        import readline  # noqa: F401
+        try:
+            readline.parse_and_bind("set editing-mode emacs")
+        except Exception:
+            pass
+    except Exception:
+        pass
+
 def _tty_ok() -> bool:
     import os, sys
     if os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
@@ -808,11 +821,30 @@ def _menu_execute_inner(console: Console) -> None:
             sess.flush()
 
             # wire auth profiles → BOLA/BFLA need the 2 identities to fire
-            res = asyncio.run(ex.execute_plan(
-                session=sess, assessment_id=aid, plan=plan,
-                operations_by_id={o.id: o for o in ops},
-                auth_profiles_by_ref=_by_ref, registry=reg,
-            ))
+            from rich.progress import (
+                Progress, BarColumn, TextColumn, TimeRemainingColumn, SpinnerColumn,
+            )
+            _total = len(plan.planned) or 1
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                BarColumn(),
+                TextColumn("{task.completed}/{task.total}"),
+                TimeRemainingColumn(),
+                transient=False,
+            ) as progress:
+                _task = progress.add_task(f"scan {aid[:8]}", total=_total)
+                def _on_progress(done, total):
+                    try:
+                        progress.update(_task, completed=done, total=total or _total)
+                    except Exception:
+                        pass
+                res = asyncio.run(ex.execute_plan(
+                    session=sess, assessment_id=aid, plan=plan,
+                    operations_by_id={o.id: o for o in ops},
+                    auth_profiles_by_ref=_by_ref, registry=reg,
+                    progress_callback=_on_progress,
+                ))
             sess.commit()
             set_assessment_status(sess, aid, "executed")
             # finalize the run with counts
@@ -831,6 +863,7 @@ def _menu_execute_inner(console: Console) -> None:
 
 def run_main_menu(console: Console, config) -> None:
     """Main menu loop. Handles Ctrl+C and EOF gracefully — no traceback."""
+    _enable_readline()
     while True:
         try:
             _render_menu(console)

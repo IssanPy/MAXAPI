@@ -1,3 +1,14 @@
+## [0.1.4] — 2026-12-23
+
+- **`maxapi list`** — list assessments from the CLI (id, name, profile, status, execs)
+- **`maxapi list-auth <aid>`** — list auth profiles (ref, type, role, credential ✓/✗)
+- **`maxapi edit-auth <aid> <ref> --new-token`** — edit auth profile in place
+- **Readline history** — ↑ arrow recalls previous prompt inputs in the menu
+- **Progress bar during scans** — `rich.progress.Progress` shows `[████████] 4321/7001  eta 4m 20s`
+- 714 tests stay green.
+
+---
+
 ## [0.1.3] — 2026-12-22
 
 - **Postman env-file support** — `parse_postman_collection(path, env_file=...)` substitutes `{{baseUrl}}` / other `{{var}}` before normalization. `maxapi assess --env-file <env.json>` + menu 01 prompt for env file when format=postman.

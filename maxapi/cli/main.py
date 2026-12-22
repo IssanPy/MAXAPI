@@ -1084,3 +1084,136 @@ def delete_auth_cmd(
     finally:
         eng.dispose()
 
+
+@app.command("list")
+def list_cmd(
+    all: bool = typer.Option(False, "--all", help="Show all assessments, not just the most recent"),
+) -> None:
+    """List assessments in the DB (id, name, profile, status, execution counts)."""
+    from rich.console import Console
+    from rich.table import Table
+    from sqlalchemy.orm import Session
+    from maxapi.core.config import AppConfig
+    from maxapi.storage.database import open_engine
+    from maxapi.storage.models import Assessment, TestExecution
+
+    console = Console()
+    cfg = AppConfig.from_env()
+    eng = open_engine(cfg.db_path)
+    try:
+        with Session(eng) as sess:
+            q = sess.query(Assessment).order_by(Assessment.id.desc())
+            if not all:
+                q = q.limit(20)
+            rows = q.all()
+            if not rows:
+                console.print("[yellow]No assessments yet. Run 01 or maxapi assess.[/yellow]")
+                return
+            t = Table(title="Assessments")
+            t.add_column("id (short)")
+            t.add_column("name")
+            t.add_column("profile")
+            t.add_column("status")
+            t.add_column("execs", justify="right")
+            for a in rows:
+                n_execs = sess.query(TestExecution).filter_by(assessment_id=a.id).count()
+                t.add_row(
+                    a.id[:8],
+                    (a.name or "")[:30],
+                    a.profile or "?",
+                    a.status or "?",
+                    str(n_execs),
+                )
+            console.print(t)
+    finally:
+        eng.dispose()
+
+
+@app.command("list-auth")
+def list_auth_cmd(
+    assessment_id: str = typer.Argument(..., help="Assessment id"),
+) -> None:
+    """List auth profiles on an assessment (ref, type, role, credential status)."""
+    from rich.console import Console
+    from rich.table import Table
+    from sqlalchemy.orm import Session
+    from maxapi.core.config import AppConfig
+    from maxapi.storage.database import open_engine
+    from maxapi.storage.models import AuthProfile
+
+    console = Console()
+    cfg = AppConfig.from_env()
+    eng = open_engine(cfg.db_path)
+    try:
+        with Session(eng) as sess:
+            rows = sess.query(AuthProfile).filter_by(assessment_id=assessment_id).all()
+            if not rows:
+                console.print(f"[yellow]No auth profiles on {assessment_id}[/yellow]")
+                return
+            t = Table(title=f"Auth profiles — {assessment_id[:8]}")
+            t.add_column("ref")
+            t.add_column("type")
+            t.add_column("role")
+            t.add_column("credential")
+            for p in rows:
+                cfg_d = p.config or {}
+                has_cred = bool(cfg_d.get("token") or cfg_d.get("api_key") or p.secret_ref)
+                t.add_row(p.profile_ref, p.auth_type, p.business_role or "-",
+                          "✓ set" if has_cred else "✗ empty")
+            console.print(t)
+    finally:
+        eng.dispose()
+
+
+@app.command("edit-auth")
+def edit_auth_cmd(
+    assessment_id: str = typer.Argument(..., help="Assessment id"),
+    profile_ref: str = typer.Argument(..., help="profile_ref to edit"),
+    new_ref: str = typer.Option(None, "--new-ref", help="Rename the profile"),
+    new_type: str = typer.Option(None, "--new-type", help="bearer | api_key | basic"),
+    new_role: str = typer.Option(None, "--new-role", help="business role"),
+    new_token: bool = typer.Option(False, "--new-token", help="Prompt for a new token (masked)"),
+) -> None:
+    """Edit an auth profile in place (name, type, role, credential)."""
+    from rich.console import Console
+    from sqlalchemy.orm import Session
+    from maxapi.core.config import AppConfig
+    from maxapi.storage.database import open_engine
+    from maxapi.storage.models import AuthProfile
+
+    console = Console()
+    cfg = AppConfig.from_env()
+    eng = open_engine(cfg.db_path)
+    try:
+        with Session(eng) as sess:
+            p = sess.query(AuthProfile).filter_by(
+                assessment_id=assessment_id, profile_ref=profile_ref
+            ).first()
+            if p is None:
+                console.print(f"[red]No auth profile {profile_ref!r} on {assessment_id}[/red]")
+                raise typer.Exit(code=1)
+
+            changed = []
+            if new_ref:
+                p.profile_ref = new_ref; changed.append(f"ref → {new_ref}")
+            if new_type:
+                p.auth_type = new_type.lower(); changed.append(f"type → {new_type}")
+            if new_role:
+                p.business_role = new_role; changed.append(f"role → {new_role}")
+            if new_token:
+                from rich.prompt import Prompt
+                tok = Prompt.ask("  new token value (hidden)", password=True).strip()
+                if tok:
+                    cfg_d = dict(p.config or {})
+                    cfg_d["token"] = tok
+                    p.config = cfg_d
+                    changed.append(f"token → ({len(tok)} chars)")
+
+            if not changed:
+                console.print("[yellow]Nothing to change. Pass --new-ref/--new-type/--new-role/--new-token[/yellow]")
+                return
+            sess.commit()
+            console.print(f"[green]Updated {profile_ref}:[/green] " + ", ".join(changed))
+    finally:
+        eng.dispose()
+

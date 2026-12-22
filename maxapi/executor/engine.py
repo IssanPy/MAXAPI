@@ -271,6 +271,7 @@ class Executor:
         operations_by_id: dict[str, Operation],
         auth_profiles_by_ref: dict[str, AuthProfile],
         registry=None,
+        progress_callback=None,
     ) -> EngineResult:
         """Execute all PLANNED entries in `plan`, checkpointing as we go."""
         fingerprint = _plan_fingerprint(plan)
