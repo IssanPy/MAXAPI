@@ -34,7 +34,11 @@ def _resolve_library_dir(config: AppConfig) -> Path:
     home_lib = config.library_dir
     if home_lib.exists() and (any(home_lib.rglob("*.yaml")) or any(home_lib.rglob("*.json"))):
         return home_lib
-    # Fallback: repo library bundled with the package
+    # Fallback 1: in-package cases/ dir (pip install via package-data)
+    in_pkg = Path(__file__).resolve().parent.parent / "test_library" / "cases"
+    if in_pkg.exists() and any(in_pkg.rglob("*.yaml")):
+        return in_pkg
+    # Fallback 2: repo library bundled with the source checkout
     repo_lib = Path(__file__).resolve().parent.parent.parent / "library" / "test_cases"
     if repo_lib.exists() and any(repo_lib.rglob("*.yaml")):
         return repo_lib

@@ -1,0 +1,46 @@
+test_id: UNSAFE-CONSUME-001
+version: 1.0.0
+name: Unexpected content-type acceptance — upstream trust boundary
+description: |
+  Sends a POST body with an unexpected Content-Type (e.g. text/plain
+  or application/xml where the API expects JSON) and detects whether
+  the server accepts it. Weak content-type enforcement is an
+  API10:2023 Unsafe Consumption of APIs concern.
+owasp_category: "API10:2023"
+objective: |
+  Detect endpoints that accept unexpected content types.
+applicability: |
+  POST/PUT/PATCH operations with a JSON request body.
+required_roles: []
+preconditions:
+  - "Endpoint has a JSON request body"
+expected_secure_behaviour: |
+  Server must reject unexpected content types (400/415).
+vulnerability_indicators:
+  - "Server accepts text/plain when JSON is expected"
+verification_assertions:
+  - kind: status_code_not_in
+    params: {forbidden: [200, 201, 204]}
+    description: "Unexpected content-type must be rejected"
+evidence_requirements:
+  - "Request with unexpected content-type"
+  - "Response status code"
+safety_classification: safe
+manual_review_required: true
+risk_level: safe
+assertion_logic:
+  mode: all_must_pass
+request_mutations:
+  - kind: content_type
+    params: {value: "text/plain"}
+    description: "Set an unexpected content-type"
+remediation: |
+  Enforce Content-Type validation per endpoint. Reject unexpected types with
+  415 Unsupported Media Type. Use a strict request parser.
+references:
+  - "OWASP API Security Top 10 2023 — API10 Unsafe Consumption of APIs"
+known_limitations:
+  - "Only tests text/plain — does not probe XML/serialization-based attacks"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0

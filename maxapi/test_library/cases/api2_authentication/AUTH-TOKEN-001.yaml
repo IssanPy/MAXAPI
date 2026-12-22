@@ -1,0 +1,42 @@
+test_id: AUTH-TOKEN-001
+version: 1.0.0
+name: Missing authentication on protected endpoint
+description: |
+  Verifies that operations that require authentication reject requests
+  with no credentials (no Authorization header, no session cookie).
+owasp_category: "API2:2023"
+objective: |
+  Detect endpoints that return sensitive data or perform actions without
+  requiring authentication.
+applicability: |
+  Operations whose auth_requirements indicate authentication is required.
+required_roles: []
+preconditions:
+  - "Operation declares auth_requirements (e.g. security: [{bearerAuth: []}])"
+expected_secure_behaviour: |
+  401 Unauthorized or 403 Forbidden must be returned when no credentials
+  are presented.
+vulnerability_indicators:
+  - "200 response without any Authorization header"
+  - "200 response with response body containing user or admin data"
+verification_assertions:
+  - kind: status_code_in
+    params: {allowed: [401, 403]}
+    description: "Unauthenticated request must be rejected"
+evidence_requirements:
+  - Unauthenticated request/response
+  - Response hash + timestamp
+safety_classification: safe
+manual_review_required: false
+known_limitations:
+  - Depends on accurate auth_requirements from the source spec
+  - "Public endpoints that correctly return 200 will be a false positive if mislabeled"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0
+remediation: |
+  Validate tokens on every request: verify signature, issuer, audience, and
+  expiry. Reject missing, malformed, expired, or revoked tokens with 401.
+references:
+  - "OWASP API Security Top 10 2023 — API2 Broken Authentication"
+  - "CWE-287: Improper Authentication"

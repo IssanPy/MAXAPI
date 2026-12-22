@@ -1,0 +1,45 @@
+test_id: "GRAPHQL-INTROSPECTION-001"
+version: "1.0.0"
+name: "GraphQL introspection enabled"
+description: |
+  Sends a fixed introspection query ({__schema{types{name kind}}}) to a
+  GraphQL endpoint and checks whether the schema is disclosed.
+owasp_category: "API8:2023"
+objective: |
+  Detect GraphQL endpoints that allow introspection in production.
+applicability: |
+  Operations whose path contains "graphql" (convention, not a protocol column).
+required_roles: []
+preconditions:
+  - "Endpoint is a GraphQL-over-HTTP endpoint (path contains 'graphql')"
+expected_secure_behaviour: |
+  Server disables introspection (returns an error or an empty/blocked schema).
+vulnerability_indicators:
+  - "Response contains __schema / queryType / mutationType markers"
+verification_assertions:
+  - kind: response_contains_schema_types
+    description: "Response must not leak introspection schema markers"
+evidence_requirements:
+  - "Introspection request body"
+  - "Response body excerpt showing (or not) schema markers"
+safety_classification: caution
+manual_review_required: true
+risk_level: caution
+assertion_logic:
+  mode: any_failure_flags
+  notes: "An introspection leak is a finding -> POTENTIAL"
+request_mutations:
+  - kind: graphql_introspection
+    description: "Send the fixed introspection probe"
+remediation: |
+  Disable introspection in production (gate on environment), or expose
+  only a restricted schema. Require auth on the /graphql endpoint.
+references:
+  - "OWASP GraphQL Cheat Sheet — Introspection"
+  - "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+known_limitations:
+  - "Assumes the GraphQL endpoint path contains 'graphql' (no protocol column)"
+  - "Fixed introspection query — not schema-aware"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0

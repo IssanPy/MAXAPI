@@ -1,0 +1,56 @@
+test_id: SSRF-001
+version: 1.0.0
+name: SSRF-prone URL parameter — scheme/host check
+description: |
+  Detects whether a URL-accepting parameter accepts a non-HTTP scheme
+  (file://, gopher://) or an internal/metadata host. Uses a CONTROLLED
+  canary destination only — never touches internal networks or cloud
+  metadata. This is API7:2023 SSRF.
+owasp_category: "API7:2023"
+objective: |
+  Detect URL parameters that do not restrict scheme or host.
+applicability: |
+  Operations with a parameter named url, uri, callback, webhook, or target.
+required_roles: []
+preconditions:
+  - "Operation has a URL-accepting parameter"
+expected_secure_behaviour: |
+  Server must reject the unsafe scheme (400/422) or resolve only allowed hosts.
+  The response must NOT contain the canary content.
+vulnerability_indicators:
+  - "Server accepts file:// or gopher:// scheme"
+  - "Response includes data fetched from an internal host"
+verification_assertions:
+  - kind: status_code_not_in
+    params: {forbidden: [200, 201]}
+    description: "Server must reject unsafe scheme"
+  - kind: response_contains_ssrf_canary
+    description: "Response must not leak an SSRF canary (internal content)"
+  - kind: response_body_does_not_contain
+    params: {forbidden_strings: ["SSRF_CANARY_VALUE"]}
+    description: "Response must not contain the canary string"
+evidence_requirements:
+  - "Request with unsafe scheme"
+  - "Response body — must not contain canary string"
+safety_classification: caution
+manual_review_required: true
+risk_level: elevated
+assertion_logic:
+  mode: all_must_pass
+request_mutations:
+  - kind: ssrf_url
+    params: {url: "file:///etc/hostname"}
+    description: "Send file:// scheme to test scheme restriction"
+remediation: |
+  Allowlist permitted schemes (http, https) and hostnames. Block private IP
+  ranges, loopback, and cloud metadata endpoints. Use an out-of-band fetcher.
+references:
+  - "OWASP API Security Top 10 2023 — API7 Server Side Request Forgery"
+  - "OWASP SSRF Prevention Cheat Sheet"
+known_limitations:
+  - "Controlled canary only — never probes real internal services"
+  - "Does not detect blind SSRF (out-of-band); requires an OOB canary service"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0
+  requires_approval: true

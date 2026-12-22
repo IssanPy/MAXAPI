@@ -123,6 +123,12 @@ def build_registry_with_fallback(library_dir=None):
         return reg
     # fallback: the library shipped next to the package
     repo_lib = _P(__file__).resolve().parent.parent.parent / "library" / "test_cases"
+    # in-package copy (installed via package-data for pip installs)
+    in_package_lib = _P(__file__).resolve().parent / "cases"
+    if in_package_lib.exists() and in_package_lib != library_dir:
+        reg2 = build_registry(in_package_lib)
+        if reg2.list_all():
+            return reg2
     if repo_lib.exists() and repo_lib != library_dir:
         reg2 = build_registry(repo_lib)
         if reg2.list_all():

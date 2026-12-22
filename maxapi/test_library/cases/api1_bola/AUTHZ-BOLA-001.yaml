@@ -1,0 +1,61 @@
+test_id: AUTHZ-BOLA-001
+version: 1.0.0
+name: Cross-user object authorization (BOLA)
+description: |
+  Verifies that an authenticated user cannot access another user's object
+  by substituting a different object identifier in the request path.
+owasp_category: "API1:2023"
+objective: |
+  Detect Broken Object Level Authorization when User A can read/modify
+  User B's object by changing the path identifier.
+applicability: |
+  Operations with a path parameter AND requiring authentication.
+required_roles:
+  - standard_user
+  - manager
+preconditions:
+  - "Two authenticated identities configured in auth_profiles"
+  - "Known ownership relationship: User A owns object ID_A, User B owns ID_B"
+  - "Valid baseline request that succeeds as User A"
+expected_secure_behaviour: |
+  Requesting User B's object as User A must return 403 Forbidden or 404 Not Found.
+  A 200 response containing User B's data is a strong vulnerability indicator.
+vulnerability_indicators:
+  - "200 response with body containing User B's data"
+  - "200 response for an object not owned by the requesting user"
+  - "side-effect mutation (2xx) applied to another user's object"
+verification_assertions:
+  - kind: cross_identity_differs
+    params:
+      path: owner
+    description: "Owner field must differ from the baseline identity's owner value"
+  - kind: status_code_in
+    params: {allowed: [401, 403, 404]}
+    description: "Cross-user request must be rejected"
+  - kind: response_body_does_not_contain
+    params: {forbidden_strings: ["User B's identifier or known attributes"]}
+    description: "Response body must not leak other user's data"
+evidence_requirements:
+  - Baseline authorized request/response (User A -> own object)
+  - Cross-user request/response (User A -> User B's object)
+  - Response hash + timestamp
+safety_classification: caution
+manual_review_required: true
+known_limitations:
+  - Requires the tester to declare known ownership relationships
+  - Cannot detect BOLA on operations without path parameters
+  - Requires two real authenticated identities
+execution_limitations:
+  max_requests_per_operation: 2
+  requires_auth_profiles: 2
+  requires_ownership_map: true
+assertion_logic:
+  mode: cross_compare
+  cross_compare_ref: user_a
+remediation: |
+  Enforce object-level authorization on every operation that takes an object id:
+  check that the authenticated subject owns (or is explicitly granted) the object
+  before returning or mutating it. Never rely on the caller not guessing an id.
+references:
+  - "OWASP API Security Top 10 2023 — API1 Broken Object Level Authorization"
+  - "CWE-639: Authorization Bypass Through User-Controlled Key"

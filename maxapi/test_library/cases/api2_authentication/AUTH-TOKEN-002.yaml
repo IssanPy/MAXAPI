@@ -1,0 +1,41 @@
+test_id: AUTH-TOKEN-002
+version: 1.0.0
+name: Expired token accepted
+description: |
+  Verifies that an expired bearer token is rejected by the endpoint.
+owasp_category: "API2:2023"
+objective: |
+  Detect endpoints that accept expired JWT or bearer tokens.
+applicability: |
+  Operations whose auth_requirements reference bearer/JWT authentication.
+required_roles:
+  - standard_user
+preconditions:
+  - A test identity with a known-valid token
+  - A way to obtain an expired copy (deliberate expiry or shortened TTL)
+expected_secure_behaviour: |
+  401 Unauthorized must be returned when an expired token is presented.
+vulnerability_indicators:
+  - "200 response with an expired token"
+  - "401 with a different error than missing-token (leaks validation info)"
+verification_assertions:
+  - kind: status_code_in
+    params: {allowed: [401]}
+    description: "Expired token must be rejected"
+evidence_requirements:
+  - Request with expired token
+  - Response showing 401
+safety_classification: safe
+manual_review_required: true
+known_limitations:
+  - Requires a way to produce an expired token (test env must allow it)
+  - Not applicable to opaque bearer tokens without visible expiry
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 1
+remediation: |
+  Enforce token expiry and revocation. Do not accept long-lived or reusable
+  tokens; rotate secrets and bind tokens to a short lifetime.
+references:
+  - "OWASP API Security Top 10 2023 — API2 Broken Authentication"
+  - "CWE-613: Insufficient Session Expiration"

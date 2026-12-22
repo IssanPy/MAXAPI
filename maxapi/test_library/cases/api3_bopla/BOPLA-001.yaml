@@ -1,0 +1,69 @@
+test_id: BOPLA-001
+version: 1.0.0
+name: Excessive data exposure — sensitive properties in response
+description: |
+  Detects whether response bodies expose properties that the requester
+  should not see (e.g. password hashes, admin flags, internal IDs on a
+  non-admin endpoint). This is API3:2023 Broken Object Property Level Authorization.
+owasp_category: "API3:2023"
+objective: |
+  Detect sensitive property exposure in non-privileged responses.
+applicability: |
+  GET operations that may return user/account/record objects.
+required_roles:
+  - standard_user
+preconditions:
+  - "Endpoint returns JSON responses"
+expected_secure_behaviour: |
+  Response JSON must NOT contain sensitive property names:
+  password, password_hash, secret, token, api_key, internal_id.
+vulnerability_indicators:
+  - "sensitive property name present in response JSON"
+  - "admin flag exposed on non-admin endpoint"
+verification_assertions:
+  - kind: cross_identity_differs
+    params:
+      path: internal_risk_score
+    description: "Owner sees internal_risk_score; non-owner baseline must differ"
+  - kind: json_field_absent
+    params: {path: "password"}
+    description: "password field must not be in response"
+  - kind: json_field_absent
+    params: {path: "password_hash"}
+    description: "password_hash must not be in response"
+  - kind: json_field_absent
+    params: {path: "api_key"}
+    description: "api_key must not be in response"
+  - kind: json_field_absent
+    params: {path: "token"}
+    description: "token must not be in response"
+evidence_requirements:
+  - "Response body JSON excerpt"
+  - "Response headers"
+safety_classification: safe
+manual_review_required: true
+risk_level: safe
+assertion_logic:
+  mode: cross_compare
+  cross_compare_ref: user_a
+  notes: "Any sensitive property present = a finding"
+positive_fixture:
+  path: "tests/fixtures/phase3/secure_user_endpoint.json"
+  description: "GET /users/1 returns only id + name"
+  expected_outcome: "PASSED"
+negative_fixture:
+  path: "tests/fixtures/phase3/vulnerable_user_endpoint.json"
+  description: "GET /users/1 returns id + name + password_hash + token"
+  expected_outcome: "POTENTIAL"
+remediation: |
+  Remove sensitive properties from responses that are not required for
+  the operation. Use response schemas (OpenAPI) and serializers that
+  whitelist output fields.
+references:
+  - "OWASP API Security Top 10 2023 — API3 Broken Object Property Level Authorization"
+  - "OWASP API3:2023 https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/"
+known_limitations:
+  - "Sensitive-property names are heuristic; app-specific fields may need to be added"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0

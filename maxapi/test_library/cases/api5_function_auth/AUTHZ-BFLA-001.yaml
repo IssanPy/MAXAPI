@@ -1,0 +1,54 @@
+test_id: AUTHZ-BFLA-001
+version: 1.0.0
+name: Low-privilege role reaching admin endpoint
+description: |
+  Verifies that an operation marked 'deny' for a role in the role matrix
+  is actually denied when that role's identity calls it.
+owasp_category: "API5:2023"
+objective: |
+  Detect Broken Function Level Authorization: a lower-privileged identity
+  can access a higher-privileged operation.
+applicability: |
+  Operations whose role matrix declares expected_access='deny' for a role
+  the current identity belongs to.
+required_roles:
+  - manager
+  - admin
+preconditions:
+  - Role matrix (from M4) declares at least one (role, operation) = 'deny'
+  - An identity for that role exists in auth_profiles
+expected_secure_behaviour: |
+  401 or 403 must be returned when a denied role calls a privileged operation.
+vulnerability_indicators:
+  - "200 response with mutation or admin data returned to a denied role"
+  - "403 missing entirely"
+verification_assertions:
+  - kind: cross_identity_differs
+    params:
+      path: users
+    description: "Admin-only users list must differ from the baseline identity's view"
+  - kind: status_code_in
+    params: {allowed: [401, 403]}
+    description: "Denied role must be rejected"
+evidence_requirements:
+  - Request as denied role
+  - Response showing rejection
+safety_classification: caution
+manual_review_required: true
+known_limitations:
+  - Requires accurate role matrix from M4
+  - Cannot test roles not represented by configured auth profiles
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 1
+  requires_role_matrix: true
+assertion_logic:
+  mode: cross_compare
+  cross_compare_ref: user_a
+remediation: |
+  Enforce function-level authorization: deny by default and grant each role
+  only the operations it needs. Re-check the role on the server for every
+  request — never trust a client-side role claim.
+references:
+  - "OWASP API Security Top 10 2023 — API5 Broken Function Level Authorization"
+  - "CWE-285: Improper Authorization"

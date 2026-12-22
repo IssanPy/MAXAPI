@@ -1,0 +1,52 @@
+test_id: "INJECT-NOSQL-001"
+version: "1.0.0"
+name: "NoSQL Operator Injection Probe"
+description: |
+  Sends a NoSQL operator payload ({"$ne": null}) in a body parameter and
+  checks whether the response leaks a stack trace or reflects the operator.
+owasp_category: "API8:2023"
+objective: |
+  Detect NoSQL operator injection by injecting a non-destructive $ne operator
+  and looking for error/stack-trace disclosure or verbatim reflection.
+applicability: |
+  Operations with at least one body parameter.
+required_roles: []
+preconditions:
+  - "Operation accepts a body parameter"
+expected_secure_behaviour: |
+  Server treats the operator payload as a literal string; no stack trace or
+  verbatim reflection.
+vulnerability_indicators:
+  - "Response leaks a stack trace / DB error"
+  - "Operator payload reflected verbatim"
+verification_assertions:
+  - kind: response_contains_stack_trace
+    description: "Response must not leak a stack trace"
+  - kind: response_reflects_payload
+    params: {payload: '{"$ne": null}'}
+    description: "Operator payload must not be reflected verbatim"
+evidence_requirements:
+  - "Injected request body"
+  - "Response body excerpt"
+safety_classification: caution
+manual_review_required: true
+risk_level: caution
+assertion_logic:
+  mode: any_failure_flags
+  notes: "Any stack-trace leak or verbatim operator reflection is a finding"
+request_mutations:
+  - kind: body_inject
+    params: {field: "filter", payload: '{"$ne": null}'}
+    description: "Send a non-destructive NoSQL $ne operator in the body"
+remediation: |
+  Type-check request bodies; reject object/operator values where a string is
+  expected. Sanitise query objects before passing to the DB driver.
+references:
+  - "OWASP API Security Top 10 2023 — API8 Security Misconfiguration"
+  - "CWE-943: Improper Neutralization of Special Elements in Data Query Logic"
+known_limitations:
+  - "Detects stack-trace leak and verbatim reflection only — not blind NoSQLi"
+  - "Single operator payload (non-destructive)"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0

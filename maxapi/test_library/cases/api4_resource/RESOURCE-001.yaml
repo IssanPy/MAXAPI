@@ -1,0 +1,50 @@
+test_id: RESOURCE-001
+version: 1.0.0
+name: Missing pagination boundary enforcement
+description: |
+  Sends a large page-size query parameter to a list endpoint and detects
+  whether the server enforces a boundary. This is API4:2023 Unrestricted
+  Resource Consumption.
+owasp_category: "API4:2023"
+objective: |
+  Detect list endpoints that accept unbounded page-size or limit parameters.
+applicability: |
+  GET operations with a query parameter named page_size, limit, per_page, or size.
+required_roles: []
+preconditions:
+  - "Operation has a pagination query parameter"
+expected_secure_behaviour: |
+  Server must cap the returned page size (response contains <= a sane limit,
+  or rejects the oversized value with 400).
+vulnerability_indicators:
+  - "Response returns more than 100 items for a 100000 page_size request"
+verification_assertions:
+  - kind: body_size_under
+    params: {max_bytes: 1048576}
+    description: "Response must be under 1 MB when a large page_size is requested"
+  - kind: status_code_not_in
+    params: {forbidden: [200]}
+    description: "Server should reject oversized page_size (or bound the body)"
+evidence_requirements:
+  - "Request URL with the oversized page_size"
+  - "Response body size + status code"
+safety_classification: caution
+manual_review_required: true
+risk_level: caution
+assertion_logic:
+  mode: any_failure_flags
+  notes: "Any violation is a resource-consumption concern"
+request_mutations:
+  - kind: query_append
+    params: {page_size: "100000", limit: "100000"}
+    description: "Request a large page size to test boundary enforcement"
+remediation: |
+  Enforce a maximum page size on all list endpoints. Reject oversized values
+  with 400. Consider rate limits per-endpoint.
+references:
+  - "OWASP API Security Top 10 2023 — API4 Unrestricted Resource Consumption"
+known_limitations:
+  - "Only checks common pagination param names — custom names require extension"
+execution_limitations:
+  max_requests_per_operation: 1
+  requires_auth_profiles: 0
