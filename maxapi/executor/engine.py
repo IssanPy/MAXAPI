@@ -75,6 +75,7 @@ class TestExecutionResult:
 class EngineConfig:
     workers: int = 8
     requests_per_second: float = 10.0
+    timeout_seconds: float = 30.0
     scope: ScopeConfig | None = None
     checkpoint_dir: Path | None = None
     retries: int = 0              # M19: retry transient connect/timeout errors
@@ -153,13 +154,33 @@ def _build_request_for_test(
     headers: dict[str, str] = {"User-Agent": "MAXAPI/0.1", "Accept": "*/*"}
     body: str | None = None
 
-    if auth_profile is not None and auth_profile.secret_ref:
-        secret = resolve_secret(auth_profile.secret_ref)
-        if secret:
-            if auth_profile.auth_type == "bearer":
-                headers["Authorization"] = f"Bearer {secret}"
-            elif auth_profile.auth_type == "api_key":
-                headers["X-API-Key"] = secret
+    # Phase 2b — resolve auth credential from config (new) or secret_ref (legacy)
+    if auth_profile is not None:
+        _secret = None
+        _cfg_dict = getattr(auth_profile, "config", None) or {}
+        if isinstance(_cfg_dict, dict):
+            for _k in ("token", "api_key", "secret"):
+                if _cfg_dict.get(_k):
+                    _secret = _cfg_dict[_k]
+                    break
+        if _secret is None and auth_profile.secret_ref:
+            try:
+                _secret = resolve_secret(auth_profile.secret_ref)
+            except Exception:
+                _secret = auth_profile.secret_ref
+        if _secret:
+            _atype = (auth_profile.auth_type or "").lower()
+            if _atype == "bearer":
+                headers["Authorization"] = f"Bearer {_secret}"
+            elif _atype == "api_key":
+                _hdr_name = "X-API-Key"
+                _c2 = getattr(auth_profile, "config", None) or {}
+                if isinstance(_c2, dict) and _c2.get("api_key_header"):
+                    _hdr_name = _c2["api_key_header"]
+                headers[_hdr_name] = _secret
+            elif _atype == "basic":
+                import base64 as _b64
+                headers["Authorization"] = "Basic " + _b64.b64encode(_secret.encode()).decode()
 
     # Phase 3: apply test definition mutations (if any).
     # Phase 6: `override_mutations` (a sequence step) takes precedence.
@@ -209,7 +230,7 @@ class Executor:
                 "refusing to run without at least one allowed host"
             )
         self._guard = ScopeGuard(self._cfg.scope)
-        self._client = HttpClient()
+        self._client = HttpClient(timeout_seconds=self._cfg.timeout_seconds)
         self._limiter = RateLimiter(requests_per_second=self._cfg.requests_per_second)
         import asyncio as _aio
         self._cancel = _aio.Event()   # M19: cooperative cancellation

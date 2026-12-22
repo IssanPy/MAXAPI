@@ -68,7 +68,7 @@ def _render_menu(console: Console) -> None:
         # compact cycle: NO clear — just the 1-line footer under the last
         # command's output (no blank gap, no scroll, previous output readable)
         cur = _read_last_aid()
-        cur_s = cur[:8] if cur else "-"
+        cur_s = cur[:8] if cur else "none"
         console.print(
             f"[bold cyan]── MAXAPI[/bold cyan] · current=[cyan]{cur_s}[/cyan] · "
             f"[dim]01-12 · s=select current · ?=full menu · g=guide · o=open · q=quit[/dim]"
@@ -216,6 +216,43 @@ def _write_last_aid(aid: str) -> None:
         pass
 
 
+
+def _friendly_msg(exc: Exception) -> str:
+    """Human-friendly translation of common exceptions — no raw SQLAlchemy errors."""
+    name = type(exc).__name__.lower()
+    msg = str(exc).lower()
+    if "integrity" in name or "foreign key" in msg:
+        return ("That record couldn't be saved — the assessment probably doesn't "
+                "exist. Run 01 to create one, or s to select an existing one.")
+    if "scopeviolation" in name or ("scope" in msg and "block" in msg):
+        return ("Blocked by the scope guard — this host or method isn't in your "
+                "authorized scope.")
+    if "filenotfound" in name or "no such file" in msg:
+        return "File not found — double-check the path."
+    if "json" in msg and ("decode" in msg or "expecting" in msg):
+        return "That file isn't valid JSON — verify the collection or spec file."
+    if "connection" in name or "refused" in msg or "name or service" in msg:
+        return "Couldn't reach the target — is the server up? Is the host correct?"
+    if "timeout" in msg:
+        return "The target didn't respond in time — try a longer timeout."
+    if "permission" in name or "access denied" in msg:
+        return "Permission denied — check file or folder access."
+    if "operationalerror" in name:
+        return "Database unavailable — check MAXAPI_HOME permissions."
+    first = str(exc).split("\n")[0][:160]
+    return f"{type(exc).__name__}: {first}"
+
+
+def _need_id_strict(console) -> str | None:
+    """_need_id + friendly refusal if nothing is selected (no empty IDs downstream)."""
+    aid = _need_id(console)
+    if not aid:
+        console.print("[yellow]No current assessment selected.[/yellow]")
+        console.print("[dim]  -> Run [cyan]01[/cyan] to create one, or [cyan]s[/cyan] to select an existing one.[/dim]")
+        return None
+    return aid
+
+
 def _need_id(console: Console, label: str = "Assessment id") -> str:
     """Prompt for an assessment id, defaulting to the persisted last one.
 
@@ -235,18 +272,71 @@ def _need_id(console: Console, label: str = "Assessment id") -> str:
 
 
 def _menu_new_assessment(console: Console) -> None:
-    """01 — guided New Assessment (reuses cli.run_assess_workflow)."""
+    """01 — guided New Assessment: import → plan → optional auth → optional execute."""
+    from rich.panel import Panel
     from maxapi.cli.main import run_assess_workflow
+    from maxapi.core.config import AppConfig
+    from maxapi.storage.database import open_engine
+    from sqlalchemy.orm import Session
+
     name = Prompt.ask("Assessment name").strip()
     fmt = Prompt.ask("Format (openapi/postman/graphql/har/csv/curl/insomnia)", default="openapi").strip()
     file = Path(Prompt.ask("Spec file path").strip())
     prof = Prompt.ask("Profile (L1-L4)", default="L2").strip()
     rep = Prompt.ask("Write initial HTML report? (y/n)", default="n").strip().lower().startswith("y")
+
     aid = run_assess_workflow(name=name, fmt=fmt, file=file, profile=prof, report=rep, console=console)
     if aid is None:
         console.print("[red]Import did not complete — check the file/format.[/red]")
+        return
+
+    console.print(f"[green]Assessment {aid} ready.[/green]")
+
+    # persist as current assessment so 03 / 05 use it by default
+    try:
+        _home = AppConfig.from_env().home
+        (_home / "last_assessment").write_text(aid, encoding="utf-8")
+    except Exception:
+        pass
+
+    # show a summary of what was imported / planned
+    try:
+        _cfg = AppConfig.from_env()
+        _eng = open_engine(_cfg.db_path)
+        with Session(_eng) as _sess:
+            from maxapi.storage.models import AuthProfile as _AP2
+            from maxapi.inventory.reconciliation import query_operations as _qo
+            from maxapi.intelligence.planner import build_plan as _bp, planner_preconditions as _pp
+            from maxapi.intelligence.profiles import ScanProfile as _SP
+            from maxapi.test_library.registry import build_registry_with_fallback as _brf
+            _ops = _qo(_sess, aid)
+            _reg = _brf()
+            _pre = _pp(_sess, aid)
+            _sp = _SP[prof.upper()] if prof.upper() in _SP.__members__ else _SP.L2
+            _plan = _bp(aid, _sp, _ops, _reg, **_pre)
+            _ac = _sess.query(_AP2).filter_by(assessment_id=aid).count()
+            console.print(Panel(
+                f"[bold]Summary[/bold]\n"
+                f"  operations   : {len(_ops)}\n"
+                f"  planned      : {len(_plan.planned)}  "
+                f"unplanned: {len(_plan.unplanned)}  "
+                f"not-applicable: {len(_plan.not_applicable)}\n"
+                f"  auth profiles: {_ac}",
+                border_style="cyan",
+            ))
+        _eng.dispose()
+    except Exception as _exc:
+        console.print(f"[yellow]Summary unavailable: {_exc}[/yellow]")
+
+    # step 2 — auth profiles?
+    if Prompt.ask("Add auth profiles now? (y/n)", default="y").strip().lower().startswith("y"):
+        _menu_auth_roles(console)
+
+    # step 3 — scan?
+    if Prompt.ask("Configure scope and run the scan now? (y/n)", default="n").strip().lower().startswith("y"):
+        _menu_execute(console)
     else:
-        console.print(f"[green]Assessment {aid} ready.[/green]")
+        console.print("[cyan]Setup complete. Run menu 05 when ready to scan.[/cyan]")
 
 
 def _menu_inventory(console: Console) -> None:
@@ -387,7 +477,9 @@ def _menu_auth_roles(console: Console) -> None:
     from maxapi.core.config import AppConfig
     from maxapi.storage.database import open_engine
     from maxapi.storage.models import AuthProfile, Role, RolePermission, Operation
-    aid = _need_id(console)
+    aid = _need_id_strict(console)
+    if not aid:
+        return
     cfg = AppConfig.from_env()
     eng = open_engine(cfg.db_path)
     try:
@@ -401,10 +493,32 @@ def _menu_auth_roles(console: Console) -> None:
                 return
             for i in range(n):
                 ref = Prompt.ask(f"  profile {i+1} ref (e.g. user_a)").strip()
-                atype = Prompt.ask("  auth type (bearer/api_key/basic)", default="bearer").strip()
+                atype = Prompt.ask("  auth type (bearer/api_key/basic)", default="bearer").strip().lower()
                 role = Prompt.ask("  business role (user/admin/anon)", default="user").strip()
+
+                # collect the credential (this was the missing piece)
+                cred_cfg: dict = {}
+                if atype == "bearer":
+                    tok = Prompt.ask("  bearer token value (hidden)", password=True).strip()
+                    if tok:
+                        cred_cfg["token"] = tok
+                elif atype == "api_key":
+                    hdr = Prompt.ask("  API key header name", default="X-API-Key").strip()
+                    val = Prompt.ask("  API key value (hidden)", password=True).strip()
+                    if val:
+                        cred_cfg["api_key"] = val
+                        cred_cfg["api_key_header"] = hdr or "X-API-Key"
+                elif atype == "basic":
+                    usr = Prompt.ask("  basic auth username").strip()
+                    pw = Prompt.ask("  basic auth password (hidden)", password=True).strip()
+                    if usr and pw:
+                        cred_cfg["token"] = f"{usr}:{pw}"
+                else:
+                    console.print(f"[yellow]unknown auth type '{atype}' - saving without credential[/yellow]")
+
                 sess.add(AuthProfile(assessment_id=aid, profile_ref=ref,
-                                     auth_type=atype, business_role=role))
+                                     auth_type=atype, business_role=role,
+                                     config=cred_cfg))
             rname = Prompt.ask("Add a role name (blank to skip)", default="").strip()
             if rname:
                 r = Role(assessment_id=aid, name=rname)
@@ -414,7 +528,13 @@ def _menu_auth_roles(console: Console) -> None:
                 for o in ops:
                     if not which or o.id.startswith(which) or o.id[:6] == which:
                         sess.add(RolePermission(role_id=r.id, operation_id=o.id))
-            sess.commit()
+            try:
+                sess.commit()
+            except Exception as _exc:
+                sess.rollback()
+                console.print("[red]Couldn't save auth profile.[/red]")
+                console.print(f"[dim]  {_friendly_msg(_exc)}[/dim]")
+                return
             console.print("[green]Auth profiles + roles saved.[/green]")
     finally:
         eng.dispose()
@@ -478,11 +598,36 @@ def _menu_execute(console: Console) -> None:
     from maxapi.executor.engine import Executor, EngineConfig
     from maxapi.executor.scope_guard import ScopeConfig
     from maxapi.storage.lifecycle import set_assessment_status
-    aid = _need_id(console)
+    aid = _need_id_strict(console)
+    if not aid:
+        return
     host = Prompt.ask("Authorized scope host (explicit - required)").strip()
     if not host:
         console.print("[red]scope host required - refusing to execute without it.[/red]")
         return
+
+    # rate limit / timeout / workers (new)
+    _rt_raw = Prompt.ask("Rate limit in requests/sec (1-500)", default="10").strip()
+    try:
+        rate = float(_rt_raw)
+        if rate < 1 or rate > 500:
+            rate = 10.0
+    except ValueError:
+        rate = 10.0
+    _to_raw = Prompt.ask("Per-request timeout in seconds (5-300)", default="30").strip()
+    try:
+        timeout = float(_to_raw)
+        if timeout < 5 or timeout > 300:
+            timeout = 30.0
+    except ValueError:
+        timeout = 30.0
+    _wr_raw = Prompt.ask("Concurrency (workers, 1-16)", default="4").strip()
+    try:
+        workers = int(_wr_raw)
+        if workers < 1 or workers > 16:
+            workers = 4
+    except ValueError:
+        workers = 4
     cfg = AppConfig.from_env()
     eng = open_engine(cfg.db_path)
     try:
@@ -497,10 +642,39 @@ def _menu_execute(console: Console) -> None:
             if not plan.planned:
                 console.print("[yellow]Nothing planned - add auth/roles via menu 03 first.[/yellow]")
                 return
+
+            from rich.panel import Panel
+            from maxapi.storage.models import AuthProfile as _AP
+            _profs = sess.query(_AP).filter_by(assessment_id=aid).all()
+            _by_ref = {pr.profile_ref: pr for pr in _profs}
+
+            console.print(Panel(
+                f"[bold]About to scan[/bold]\n"
+                f"  assessment : {aid}\n"
+                f"  profile    : {_prof.name}\n"
+                f"  scope host : {host}\n"
+                f"  planned    : {len(plan.planned)} tests  "
+                f"(unplanned {len(plan.unplanned)})\n"
+                f"  auth profs : {len(_profs)}  "
+                f"({', '.join(pr.profile_ref for pr in _profs) or 'none'})\n"
+                f"  rate limit : {rate} req/sec\n"
+                f"  timeout    : {timeout} s\n"
+                f"  workers    : {workers}",
+                border_style="yellow",
+            ))
+            if not Prompt.ask("Start scan? (y/n)", default="n").strip().lower().startswith("y"):
+                console.print("[yellow]Scan cancelled - no requests sent.[/yellow]")
+                return
+
             sc = ScopeConfig.strict_default({host})
             sc.allowed_methods = {"GET", "POST", "HEAD", "OPTIONS"}
-            ex = Executor(EngineConfig(workers=4, requests_per_second=10.0,
-                                       scope=sc, checkpoint_dir=cfg.home))
+            ex = Executor(EngineConfig(
+                workers=workers,
+                requests_per_second=rate,
+                timeout_seconds=timeout,
+                scope=sc,
+                checkpoint_dir=cfg.home,
+            ))
             # re-run-safe: only step through "planned" if the assessment is
             # not already past it (executed/reported go straight to executing)
             from maxapi.storage.models import Assessment as _A2
@@ -516,10 +690,6 @@ def _menu_execute(console: Console) -> None:
             sess.flush()
 
             # wire auth profiles → BOLA/BFLA need the 2 identities to fire
-            from maxapi.storage.models import AuthProfile as _AP
-            _profs = sess.query(_AP).filter_by(assessment_id=aid).all()
-            _by_ref = {pr.profile_ref: pr for pr in _profs}
-
             res = asyncio.run(ex.execute_plan(
                 session=sess, assessment_id=aid, plan=plan,
                 operations_by_id={o.id: o for o in ops},

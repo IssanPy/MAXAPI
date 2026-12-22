@@ -26,9 +26,9 @@ from pydantic import BaseModel, Field
 
 
 class LogicMode(str, Enum):
-    ALL_MUST_PASS = "all_must_pass"
+    ALL_MUST_PASS = "all_must_pass"  # nosec B105 — enum label, not a password
     ANY_FAILURE_FLAGS = "any_failure_flags"
-    ANY_PASS_MEANS_SECURE = "any_pass_means_secure"
+    ANY_PASS_MEANS_SECURE = "any_pass_means_secure"  # nosec B105 — enum label
     CROSS_COMPARE = "cross_compare"
 
 

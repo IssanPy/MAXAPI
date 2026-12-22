@@ -122,3 +122,21 @@ a dev-only dependency — it does not ship in runtime environments.
 - Scope guard: host + method allowlist + forbidden-path + DNS/IP-range check; refuses without explicit scope. DNS-rebinding TOCTOU window remains (documented).
 - Automated findings are POTENTIAL only — `confirm`/`dismiss` require a human `--reason`.
 - See `RELEASE_READINESS.md`.
+
+---
+
+## Accepted dependency exception (review by 2027-01-06)
+
+**Pillow 13.0.0 — CVE-2026-137940** (ImageMath INT32_MIN divide by -1).
+No fixed release exists as of this writing (13.0.0 is latest). MAXAPI does
+not call `ImageMath`; Pillow is used only transitively by `weasyprint` for
+PDF rendering. CVSS Medium, local attack vector. Remove this exception when
+a fixed Pillow ships.
+
+## Bandit Low findings (13 total)
+
+All 13 Low findings are `B110` (`try/except/pass`) or `B112`
+(`try/except/continue`) — defensive resilience guards around non-critical
+operations (checkpoint fallback, history finalize, finding creation, menu
+file writes). These are intentional: a failure in these paths must not
+abort an in-progress security scan. No High or Medium findings exist.

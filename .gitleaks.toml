@@ -1,0 +1,16 @@
+# MAXAPI gitleaks config — test fixtures contain deliberately fake secrets
+[[rules]]
+id = "stripe-access-token"
+description = "Stripe access token"
+regex = '''sk_live_[0-9a-zA-Z]{24,}'''
+tags = ["key", "stripe"]
+
+[allowlist]
+description = "Fake test fixtures — not real secrets"
+paths = [
+  '''tests/test_parsers_env_openapi\.py''',
+  '''tests/test_reconciliation\.py''',
+]
+regexes = [
+  '''sk_live_SUPERSECRET''',
+]
