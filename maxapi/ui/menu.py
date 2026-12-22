@@ -19,6 +19,56 @@ class _Cancelled(Exception):
     """Raised when the user types q/quit at any prompt to abort the operation."""
 
 
+
+
+def _prompt_secret(msg: str) -> str:
+    """Prompt for a secret, echo `*` per char so the user sees input is being captured.
+
+    Unlike rich.Prompt(password=True) which shows nothing, this echoes `*` per
+    character — so pressing Enter on an empty prompt still gives feedback
+    ("(empty)" confirmation). Paste works the same.
+    """
+    import sys as _sys
+    _sys.stdout.write(f"{msg}: ")
+    _sys.stdout.flush()
+    chars: list[str] = []
+    try:
+        import termios as _term, tty as _tty
+        fd = _sys.stdin.fileno()
+        old_attrs = _term.tcgetattr(fd)
+        try:
+            _tty.setraw(fd)
+            while True:
+                ch = _sys.stdin.read(1)
+                if ch in ("\r", "\n"):
+                    break
+                if ch in ("\x7f", "\b"):
+                    if chars:
+                        chars.pop()
+                        _sys.stdout.write("\b \b")
+                        _sys.stdout.flush()
+                elif ch == "\x03":  # Ctrl+C
+                    raise KeyboardInterrupt()
+                else:
+                    chars.append(ch)
+                    _sys.stdout.write("*")
+                    _sys.stdout.flush()
+        finally:
+            _term.tcsetattr(fd, _term.TCSADRAIN, old_attrs)
+        _sys.stdout.write("\n")
+        _sys.stdout.flush()
+    except Exception:
+        # fallback: rich password prompt
+        from rich.prompt import Prompt as _P
+        return (_P.ask(msg, password=True) or "").strip()
+    value = "".join(chars)
+    if value:
+        print(f"  (received {len(value)} char{'s' if len(value) != 1 else ''})")
+    else:
+        print("  (empty — no credential entered)")
+    return value.strip()
+
+
 def _ask(msg: str, default: str = "", *, password: bool = False,
          allow_back: bool = False) -> str:
     """Prompt.ask wrapper with back / quit semantics.
@@ -307,10 +357,19 @@ def _menu_new_assessment(console: Console) -> None:
     name = Prompt.ask("Assessment name").strip()
     fmt = Prompt.ask("Format (openapi/postman/graphql/har/csv/curl/insomnia)", default="openapi").strip()
     file = Path(Prompt.ask("Spec file path").strip())
+    # Postman collections usually need an environment file to resolve {{var}}
+    env_file_path = None
+    if fmt.lower().startswith("postman"):
+        raw_env = Prompt.ask(
+            "Postman environment file (optional, Enter to skip) — resolves {{baseUrl}} etc.",
+            default="",
+        ).strip()
+        if raw_env:
+            env_file_path = Path(raw_env)
     prof = Prompt.ask("Profile (L1-L4)", default="L2").strip()
     rep = Prompt.ask("Write initial HTML report? (y/n)", default="n").strip().lower().startswith("y")
 
-    aid = run_assess_workflow(name=name, fmt=fmt, file=file, profile=prof, report=rep, console=console)
+    aid = run_assess_workflow(name=name, fmt=fmt, file=file, profile=prof, report=rep, console=console, env_file=str(env_file_path) if env_file_path else None)
     if aid is None:
         console.print("[red]Import did not complete — check the file/format.[/red]")
         return
@@ -539,18 +598,18 @@ def _menu_auth_roles(console: Console) -> None:
                 # collect the credential (this was the missing piece)
                 cred_cfg: dict = {}
                 if atype == "bearer":
-                    tok = Prompt.ask("  bearer token value (hidden)", password=True).strip()
+                    tok = _prompt_secret("  bearer token value")
                     if tok:
                         cred_cfg["token"] = tok
                 elif atype == "api_key":
                     hdr = Prompt.ask("  API key header name", default="X-API-Key").strip()
-                    val = Prompt.ask("  API key value (hidden)", password=True).strip()
+                    val = _prompt_secret("  API key value")
                     if val:
                         cred_cfg["api_key"] = val
                         cred_cfg["api_key_header"] = hdr or "X-API-Key"
                 elif atype == "basic":
                     usr = Prompt.ask("  basic auth username").strip()
-                    pw = Prompt.ask("  basic auth password (hidden)", password=True).strip()
+                    pw = _prompt_secret("  basic auth password")
                     if usr and pw:
                         cred_cfg["token"] = f"{usr}:{pw}"
                 else:

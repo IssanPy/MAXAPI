@@ -52,3 +52,5 @@ cis/
 *.postman_environment.json
 vapt_*
 engagement_*
+cis/api/postman_collection_resolved.json
+*_resolved.json

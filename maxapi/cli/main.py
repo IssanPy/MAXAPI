@@ -467,6 +467,7 @@ def run_assess_workflow(
     profile: str = "L2",
     report: bool = False,
     console: Console | None = None,
+    env_file: str | None = None,
 ) -> str | None:
     """The New Assessment pipeline as a callable (used by the CLI + the menu).
 
@@ -480,7 +481,11 @@ def run_assess_workflow(
     config, _logger, _c = _bootstrap()
     engine = None
     try:
-        import_result = parser(file)
+        # pass env_file only for parsers that accept it (postman collection)
+        try:
+            import_result = parser(file, env_file=env_file) if env_file else parser(file)
+        except TypeError:
+            import_result = parser(file)
         if not import_result.normalized:
             return None
         engine = open_engine(config.db_path)
@@ -551,6 +556,8 @@ def assess_cmd(
     fmt: str | None = typer.Option(None, "--format", "-f",
                                    help="openapi | postman | graphql | har | csv | curl | insomnia"),
     file: Path | None = typer.Option(None, "--file", help="Spec file to import"),
+    env_file: str | None = typer.Option(None, "--env-file",
+        help="Postman environment JSON — substitutes {{var}} in URLs"),
     profile: str = typer.Option("L2", "--profile", help="Scan profile L1..L4"),
     report: bool = typer.Option(False, "--report", help="Write an initial HTML report"),
     execute: bool = typer.Option(False, "--execute", help="Execute the plan (REQUIRES --scope-host)"),

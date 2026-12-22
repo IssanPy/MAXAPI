@@ -196,12 +196,61 @@ def _extract_item_id(item: dict[str, Any], path_stack: list[str], index: int) ->
     return f"{stack}/{index}"
 
 
-def parse_postman_collection(path: Path) -> ImportResult:
+
+
+def _substitute_env(obj, env_vals: dict[str, str]):
+    """Recursively substitute {{var}} in a collection JSON with env values.
+
+    Unresolved {{var}} stays as-is so downstream code can flag it.
+    """
+    import re as _re
+    if isinstance(obj, dict):
+        return {k: _substitute_env(v, env_vals) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_substitute_env(x, env_vals) for x in obj]
+    if isinstance(obj, str):
+        return _re.sub(
+            r'\{\{([^}]+)\}\}',
+            lambda m: env_vals.get(m.group(1).strip(), m.group(0)),
+            obj,
+        )
+    return obj
+
+
+def _load_env_file(env_path) -> dict[str, str]:
+    """Parse a Postman environment file into {key: value}.
+
+    Reads the same shape postman_env.py accepts — {"values": [{"key": ..., "value": ...}, ...]}.
+    Disabled values (enabled=False) are skipped.
+    """
+    import json as _json
+    from pathlib import Path as _P
+    p = _P(env_path)
+    if not p.exists():
+        return {}
+    try:
+        data = _json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for v in data.get("values", []) or []:
+        if v.get("enabled", True) is False:
+            continue
+        k = v.get("key")
+        if k:
+            out[str(k)] = str(v.get("value", ""))
+    return out
+
+def parse_postman_collection(path: Path, env_file=None) -> ImportResult:
     """Parse a Postman Collection JSON file into an ImportResult.
 
     Contract: every item in `item[]` (recursively) ends up in exactly one of
     normalized / duplicate / excluded / unsupported / invalid. Reconciliation
     math (sums_match_total) is asserted by the caller.
+
+    Optional env_file: a Postman environment JSON. If given, `{{var}}` templates
+    in URLs/headers/bodies are substituted with the env values before
+    normalization. Without it, `{{baseUrl}}` etc. stay unresolved.
     """
     source_file = str(path)
     result = ImportResult(
@@ -211,6 +260,10 @@ def parse_postman_collection(path: Path) -> ImportResult:
 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
+        if env_file:
+            _env_vals = _load_env_file(env_file)
+            if _env_vals:
+                data = _substitute_env(data, _env_vals)
     except json.JSONDecodeError as exc:
         result.invalid.append(RawItem(
             source_item_id="__file__",

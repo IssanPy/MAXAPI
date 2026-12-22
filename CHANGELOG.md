@@ -1,3 +1,11 @@
+## [0.1.3] — 2026-12-22
+
+- **Postman env-file support** — `parse_postman_collection(path, env_file=...)` substitutes `{{baseUrl}}` / other `{{var}}` before normalization. `maxapi assess --env-file <env.json>` + menu 01 prompt for env file when format=postman.
+- **Token prompt shows `*` per char** — instead of silent `password=True`, the bearer/api_key/basic prompt echoes `*` per character and prints `(received N chars)` or `(empty — no credential entered)` on Enter.
+- 714 tests stay green.
+
+---
+
 ## [0.1.2] — 2026-12-22
 
 - **Scope host normalization** — paste a full URL, host:port, or bare hostname. Guard strips scheme/path/port and matches against httpx's parsed hostname. Menu 05 echoes the normalized form.
