@@ -39,7 +39,28 @@ class ScopeViolation(MaxApiError):
     code = "SCOPE_VIOLATION"
 
 
+def _normalize_host(raw: str) -> str:
+    """Accept a full URL, host:port, or bare hostname → return lowercased hostname.
+
+    Users paste https://host.example.com/api/v1 all the time — the guard compares
+    httpx's parsed hostname, so we strip scheme/path/port here so the config always
+    holds a bare hostname the guard can match.
+    """
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    if "://" in raw:
+        raw = raw.split("://", 1)[1]
+    raw = raw.split("/", 1)[0]
+    if "@" in raw:
+        raw = raw.rsplit("@", 1)[-1]
+    raw = raw.split(":", 1)[0]
+    return raw.lower()
+
+
 @dataclass
+
+
 class ScopeConfig:
     allowed_hosts: set[str] = field(default_factory=set)
     allowed_methods: set[str] = field(default_factory=lambda: set(DEFAULT_ALLOWED_METHODS))
@@ -50,9 +71,14 @@ class ScopeConfig:
 
     @classmethod
     def strict_default(cls, allowed_hosts: set[str]) -> "ScopeConfig":
-        """Conservative defaults: GET/HEAD/OPTIONS only, no redirects, DNS check."""
+        """Conservative defaults: GET/HEAD/OPTIONS only, no redirects, DNS check.
+
+        allowed_hosts is normalized: full URLs, host:port, trailing slashes all
+        become a bare lowercased hostname so the guard matches httpx.URL.hostname.
+        """
+        _norm = {_normalize_host(h) for h in allowed_hosts if h and h.strip()}
         return cls(
-            allowed_hosts=set(allowed_hosts),
+            allowed_hosts=_norm,
             allowed_methods=set(DEFAULT_ALLOWED_METHODS),
             forbidden_paths=["/admin/", "/internal/"],
             allow_redirects=False,

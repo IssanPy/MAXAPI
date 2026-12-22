@@ -13,6 +13,31 @@ from pathlib import Path
 from rich.console import Console
 from rich.panel import Panel
 from rich.prompt import Prompt
+
+
+class _Cancelled(Exception):
+    """Raised when the user types q/quit at any prompt to abort the operation."""
+
+
+def _ask(msg: str, default: str = "", *, password: bool = False,
+         allow_back: bool = False) -> str:
+    """Prompt.ask wrapper with back / quit semantics.
+
+    - 'q' or 'quit' (case-insensitive) → raise _Cancelled (nothing saved)
+    - 'b' or 'back' → return '__BACK__' (caller may go to previous step)
+    - Enter → the default value
+    - anything else → the typed string (stripped)
+    """
+    from rich.prompt import Prompt as _P
+    raw = _P.ask(msg, default=default, password=password, show_default=bool(default))
+    v = (raw or "").strip()
+    low = v.lower()
+    if low in ("q", "quit"):
+        raise _Cancelled()
+    if allow_back and low in ("b", "back"):
+        return "__BACK__"
+    return v
+
 from rich.table import Table
 
 from maxapi import __version__
@@ -485,6 +510,21 @@ def _menu_auth_roles(console: Console) -> None:
     try:
         with Session(eng) as sess:
             console.print(f"[bold]Auth profiles for {aid}[/bold]")
+            # show existing profiles + offer delete
+            _existing = sess.query(AuthProfile).filter_by(assessment_id=aid).all()
+            if _existing:
+                console.print("  existing profiles:")
+                for _p in _existing:
+                    console.print(f"    - {_p.profile_ref}  ({_p.auth_type}, role={_p.business_role})")
+                if Prompt.ask("Delete an existing profile? (y/n)", default="n").strip().lower().startswith("y"):
+                    _ref = Prompt.ask("  profile_ref to delete").strip()
+                    _match = next((x for x in _existing if x.profile_ref == _ref), None)
+                    if _match is None:
+                        console.print(f"[red]no profile named {_ref!r} on this assessment[/red]")
+                    else:
+                        sess.delete(_match)
+                        sess.commit()
+                        console.print(f"[green]deleted auth profile {_ref!r}[/green]")
             raw = Prompt.ask("How many auth profiles to add?", default="0").strip()
             try:
                 n = int(raw)
@@ -587,6 +627,13 @@ def _menu_profiles(console: Console) -> None:
 
 def _menu_execute(console: Console) -> None:
     """05 - execute a planned assessment (asks scope host; refuses without it)."""
+    try:
+        _menu_execute_inner(console)
+    except _Cancelled:
+        console.print("[yellow]Scan cancelled — nothing saved, no requests sent.[/yellow]")
+
+
+def _menu_execute_inner(console: Console) -> None:
     import asyncio
     from sqlalchemy.orm import Session
     from maxapi.core.config import AppConfig
@@ -601,27 +648,39 @@ def _menu_execute(console: Console) -> None:
     aid = _need_id_strict(console)
     if not aid:
         return
-    host = Prompt.ask("Authorized scope host (explicit - required)").strip()
-    if not host:
+    _host_raw = _ask("Authorized scope host (URL or hostname — paste is fine)").strip()
+    if not _host_raw:
         console.print("[red]scope host required - refusing to execute without it.[/red]")
         return
+    # normalize: strip https:// / path / port so the summary shows what the
+    # guard will actually match against httpx's parsed hostname
+    try:
+        from maxapi.executor.scope_guard import _normalize_host as _nh
+        host = _nh(_host_raw)
+    except Exception:
+        host = _host_raw.strip().lower()
+    if not host:
+        console.print("[red]could not parse a hostname from that value.[/red]")
+        return
+    if host != _host_raw.lower().strip():
+        console.print(f"[dim]  normalized: {_host_raw} → {host}[/dim]")
 
     # rate limit / timeout / workers (new)
-    _rt_raw = Prompt.ask("Rate limit in requests/sec (1-500)", default="10").strip()
+    _rt_raw = _ask("Rate limit in requests/sec (1-500)", default="10").strip()
     try:
         rate = float(_rt_raw)
         if rate < 1 or rate > 500:
             rate = 10.0
     except ValueError:
         rate = 10.0
-    _to_raw = Prompt.ask("Per-request timeout in seconds (5-300)", default="30").strip()
+    _to_raw = _ask("Per-request timeout in seconds (5-300)", default="30").strip()
     try:
         timeout = float(_to_raw)
         if timeout < 5 or timeout > 300:
             timeout = 30.0
     except ValueError:
         timeout = 30.0
-    _wr_raw = Prompt.ask("Concurrency (workers, 1-16)", default="4").strip()
+    _wr_raw = _ask("Concurrency (workers, 1-16)", default="4").strip()
     try:
         workers = int(_wr_raw)
         if workers < 1 or workers > 16:

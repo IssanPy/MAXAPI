@@ -1005,3 +1005,75 @@ def update_cmd() -> None:
         c.print("[green]Update complete.[/green]")
     c.print("[cyan]Restart maxapi to use the new version.[/cyan]")
 
+
+@app.command("delete")
+def delete_cmd(
+    assessment_id: str = typer.Argument(..., help="Assessment id to delete"),
+    yes: bool = typer.Option(False, "--yes", help="Skip confirmation"),
+) -> None:
+    """Delete an assessment and all related data (operations, findings, runs).
+
+    This is irreversible. Use with care — all operations, TestExecution rows,
+    findings, HistoryRecords, auth profiles, evidence dirs for this assessment
+    are deleted.
+    """
+    from sqlalchemy.orm import Session
+    from maxapi.core.config import AppConfig
+    from maxapi.storage.database import open_engine
+    from maxapi.storage.models import Assessment
+    console = Console()
+    cfg = AppConfig.from_env()
+    eng = open_engine(cfg.db_path)
+    try:
+        with Session(eng) as sess:
+            a = sess.get(Assessment, assessment_id)
+            if a is None:
+                console.print(f"[red]No assessment {assessment_id}[/red]")
+                raise typer.Exit(code=1)
+            console.print(f"[bold yellow]About to delete:[/bold yellow] {a.name}  ({assessment_id})")
+            console.print("  This removes: operations, executions, findings, history, auth profiles.")
+            if not yes:
+                if not typer.confirm("Type y to confirm", default=False):
+                    console.print("[yellow]Cancelled.[/yellow]")
+                    raise typer.Exit(code=0)
+            sess.delete(a)
+            sess.commit()
+            console.print(f"[green]Deleted assessment {assessment_id}[/green]")
+    finally:
+        eng.dispose()
+
+
+@app.command("delete-auth")
+def delete_auth_cmd(
+    assessment_id: str = typer.Argument(..., help="Assessment id"),
+    profile_ref: str = typer.Argument(..., help="Auth profile ref to delete"),
+    yes: bool = typer.Option(False, "--yes", help="Skip confirmation"),
+) -> None:
+    """Delete one auth profile (by profile_ref) from an assessment."""
+    from sqlalchemy.orm import Session
+    from maxapi.core.config import AppConfig
+    from maxapi.storage.database import open_engine
+    from maxapi.storage.models import AuthProfile
+    console = Console()
+    cfg = AppConfig.from_env()
+    eng = open_engine(cfg.db_path)
+    try:
+        with Session(eng) as sess:
+            p = sess.query(AuthProfile).filter_by(
+                assessment_id=assessment_id, profile_ref=profile_ref
+            ).first()
+            if p is None:
+                console.print(f"[red]No auth profile {profile_ref!r} on {assessment_id}[/red]")
+                raise typer.Exit(code=1)
+            if not yes:
+                console.print(f"[bold yellow]Delete auth profile {profile_ref!r} "
+                              f"(type={p.auth_type}, role={p.business_role})?[/bold yellow]")
+                if not typer.confirm("Type y to confirm", default=False):
+                    console.print("[yellow]Cancelled.[/yellow]")
+                    raise typer.Exit(code=0)
+            sess.delete(p)
+            sess.commit()
+            console.print(f"[green]Deleted auth profile {profile_ref!r}[/green]")
+    finally:
+        eng.dispose()
+

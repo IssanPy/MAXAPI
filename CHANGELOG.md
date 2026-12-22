@@ -1,3 +1,14 @@
+## [0.1.2] — 2026-12-22
+
+- **Scope host normalization** — paste a full URL, host:port, or bare hostname. Guard strips scheme/path/port and matches against httpx's parsed hostname. Menu 05 echoes the normalized form.
+- **Back / quit in prompts** — `b` = back to previous step, `q` = cancel whole operation (nothing saved, no requests sent) in 05, 03, 01.
+- **`maxapi delete <assessment-id>`** — delete an assessment + all related rows.
+- **`maxapi delete-auth <assessment-id> <profile-ref>`** — delete one auth profile.
+- **Menu 03** — lists existing auth profiles + offers "Delete an existing profile?" before adding more.
+- 714 tests stay green.
+
+---
+
 ## [0.1.1] — 2026-12-22
 
 - Guided flow (01) stops after import + plan. No auto-scan.
