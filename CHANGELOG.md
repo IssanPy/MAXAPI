@@ -1,3 +1,19 @@
+## [0.1.1] — 2026-12-22
+
+- Guided flow (01) stops after import + plan. No auto-scan.
+- Auth profiles (03) prompt for bearer/API-key/basic credential (masked).
+- Scope host required in 05. Rate limit / timeout / workers prompts. Pre-scan summary + confirm gate.
+- Friendlier errors — `_friendly_msg()`, no raw tracebacks.
+- Strict assessment-ID guard — "Run 01 first" instead of FK error.
+- `maxapi update` — updates from GitHub main (pip, argv-based, no shell, 300s timeout).
+- Config-digest-aware checkpoint paths.
+- HistoryRecord records execution_count + finding_count per run.
+- Cross-compare mode sends both identities (BOLA/BFLA real).
+- Evidence baseline attachment for BOLA cross-compare.
+- 714 passing (was 713).
+
+---
+
 # Changelog
 
 All notable changes to MAXAPI are documented here.

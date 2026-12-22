@@ -972,3 +972,36 @@ def reset_executions_cmd(
         if eng is not None:
             eng.dispose()
         shutdown_logging()
+
+
+@app.command("update")
+def update_cmd() -> None:
+    """Update MAXAPI from GitHub main."""
+    import subprocess as _sub, sys as _sys
+    from rich.console import Console as _Console
+    from importlib.metadata import version as _v
+    c = _Console()
+    try:
+        cur = _v("maxapi")
+    except Exception:
+        cur = "unknown"
+    c.print(f"[cyan]Current:[/cyan] {cur}")
+    if not typer.confirm("Update from GitHub main?", default=True):
+        raise typer.Exit(code=0)
+    cmd = [_sys.executable, "-m", "pip", "install", "--upgrade",
+           "--force-reinstall", "git+https://github.com/IssanPy/MAXAPI.git"]
+    try:
+        r = _sub.run(cmd, capture_output=True, text=True, timeout=300, check=False)
+    except _sub.TimeoutExpired:
+        c.print("[red]Timed out after 5 minutes.[/red]"); raise typer.Exit(code=1)
+    if r.returncode != 0:
+        c.print("[red]Update failed.[/red]")
+        c.print(f"[dim]{(r.stderr or r.stdout)[-300:]}[/dim]")
+        raise typer.Exit(code=1)
+    try:
+        new = _v("maxapi")
+        c.print(f"[green]Updated:[/green] {cur} -> {new}")
+    except Exception:
+        c.print("[green]Update complete.[/green]")
+    c.print("[cyan]Restart maxapi to use the new version.[/cyan]")
+
